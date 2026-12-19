@@ -1,21 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Bell,
+  BellOff,
   ChevronLeft,
   Copy,
   ListPlus,
   Pause,
   Play,
-  Plus,
   Radio,
   Search,
   Send,
   SkipBack,
   SkipForward,
-  Sparkles,
+  Volume2,
 } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FORMAT_DURATION } from "../data/constants";
+import { useChatNotifications } from "../hooks/useChatNotifications";
 import { searchTracks } from "../services/api";
 import {
   connectToRoom,
@@ -29,6 +31,8 @@ import {
 import { useMelodra } from "../store/useMelodraStore";
 import { Track } from "../types/music";
 import { ModalSheet } from "../components/common/ModalSheet";
+import { BlendPreviewCard } from "../components/room/BlendPreviewCard";
+import { CollaborativeQueue } from "../components/room/CollaborativeQueue";
 
 type MobileTab = "player" | "queue" | "chat";
 
@@ -44,6 +48,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
     isPlaying,
     currentTime,
     duration,
+    playlists,
     profile,
     settings,
     playTrack,
@@ -52,7 +57,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
     playNext,
     playPrev,
     createPlaylist,
-    addTrackToPlaylist,
+    updatePlaylist,
     showToast,
   } = useMelodra();
   const isId = settings.language === "id";
@@ -73,16 +78,87 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const [floatingReactions, setFloatingReactions] = useState<RoomReaction[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [mobileTab, setMobileTab] = useState<MobileTab>("player");
+  const [savedBlendId, setSavedBlendId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(`melodra_room_blend_${code}`);
+    } catch {
+      return null;
+    }
+  });
 
-  // Quick Add Song modal
+  // Pending sync banner for Guest browsers that block autoplay before user gesture
+  const [pendingSync, setPendingSync] = useState<{
+    track: Track;
+    position: number;
+    isPlaying: boolean;
+  } | null>(null);
+
+  // Quick Add / Replace Song modal
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [replaceIndex, setReplaceIndex] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
 
+  // Live refs so realtime callbacks never capture stale playback state
+  const isPlayingRef = useRef(isPlaying);
+  const currentTrackRef = useRef(currentTrack);
+  const currentTimeRef = useRef(currentTime);
+  const roomQueueRef = useRef(roomQueue);
+  isPlayingRef.current = isPlaying;
+  currentTrackRef.current = currentTrack;
+  currentTimeRef.current = currentTime;
+  roomQueueRef.current = roomQueue;
+
   const connRef = useRef<RoomConnection | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const suppressSyncRef = useRef(false);
+
+  const isDesktop =
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true;
+  const isChatVisible = isDesktop || mobileTab === "chat";
+  const { permission, requestPermission, notifyIncoming, toastMsg, dismissToast } =
+    useChatNotifications(myId, isChatVisible);
+  const notifyIncomingRef = useRef(notifyIncoming);
+  notifyIncomingRef.current = notifyIncoming;
+
+  const applyRemotePlayback = (track: Track | null, pos: number, shouldPlay: boolean, updatedAt: number) => {
+    if (!track) return;
+    const latency = Math.max(0, Math.min(8, (Date.now() - updatedAt) / 1000));
+    const targetPos = shouldPlay ? pos + latency : pos;
+
+    const isSameTrack = currentTrackRef.current?.id === track.id;
+    suppressSyncRef.current = true;
+    if (!isSameTrack) {
+      void playTrack(track, [track, ...roomQueueRef.current.map((q) => q.track)])
+        .then(() => {
+          seek(targetPos);
+          if (!shouldPlay && isPlayingRef.current) {
+            togglePlay();
+          }
+        })
+        .catch(() => {
+          setPendingSync({ track, position: targetPos, isPlaying: shouldPlay });
+        });
+      // Show one-tap audio unlock banner if browser may block autoplay
+      if (shouldPlay && !isHost) {
+        setPendingSync({ track, position: targetPos, isPlaying: true });
+      }
+    } else {
+      const drift = Math.abs(currentTimeRef.current - targetPos);
+      if (drift > 2) {
+        seek(targetPos);
+      }
+      if (shouldPlay && !isPlayingRef.current) {
+        togglePlay();
+      } else if (!shouldPlay && isPlayingRef.current) {
+        togglePlay();
+      }
+    }
+    window.setTimeout(() => {
+      suppressSyncRef.current = false;
+    }, 350);
+  };
 
   useEffect(() => {
     saveRecentRoom({ id: code, name: roomName, mode: roomMode, createdAt: Date.now() });
@@ -91,37 +167,71 @@ export const ListenTogetherRoomPage: React.FC = () => {
       code,
       me,
       (ev) => {
+        if (ev.type === "syncStateRequest") {
+          if (ev.senderId === myId) return;
+          if (currentTrackRef.current || roomQueueRef.current.length > 0) {
+            conn.send({
+              type: "syncStateResponse",
+              targetId: ev.senderId,
+              senderId: myId,
+              currentTrack: currentTrackRef.current,
+              isPlaying: isPlayingRef.current,
+              currentTime: currentTimeRef.current,
+              updatedAt: Date.now(),
+              queue: roomQueueRef.current,
+            });
+          }
+          return;
+        }
+
+        if (ev.type === "syncStateResponse") {
+          if (ev.targetId !== myId) return;
+          if (ev.queue.length > 0 && roomQueueRef.current.length === 0) {
+            setRoomQueue(ev.queue);
+          }
+          if (ev.currentTrack && !currentTrackRef.current) {
+            applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt);
+          }
+          return;
+        }
+
+        if (ev.type === "syncHeartbeat") {
+          if (ev.senderId === myId || suppressSyncRef.current) return;
+          if (ev.currentTrack) {
+            applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt);
+          }
+          return;
+        }
+
         if (
           (ev.type === "play" || ev.type === "pause" || ev.type === "seek" || ev.type === "changeTrack") &&
           ev.senderId === myId
         ) {
           return;
         }
+
         if (ev.type === "play") {
           suppressSyncRef.current = true;
-          seek(ev.position);
-          if (!isPlaying) togglePlay();
+          seek(ev.position + Math.max(0, Math.min(4, (Date.now() - ev.at) / 1000)));
+          if (!isPlayingRef.current) togglePlay();
           window.setTimeout(() => { suppressSyncRef.current = false; }, 250);
         } else if (ev.type === "pause") {
           suppressSyncRef.current = true;
-          if (isPlaying) togglePlay();
+          if (isPlayingRef.current) togglePlay();
           window.setTimeout(() => { suppressSyncRef.current = false; }, 250);
         } else if (ev.type === "seek") {
           suppressSyncRef.current = true;
           seek(ev.position);
           window.setTimeout(() => { suppressSyncRef.current = false; }, 250);
         } else if (ev.type === "changeTrack") {
-          suppressSyncRef.current = true;
-          void playTrack(ev.track, [ev.track, ...roomQueue.map((q) => q.track)]);
-          window.setTimeout(() => { suppressSyncRef.current = false; }, 350);
+          applyRemotePlayback(ev.track, ev.position, true, ev.at);
         } else if (ev.type === "addQueueItem") {
-          setRoomQueue((prev) =>
-            prev.some((q) => q.id === ev.item.id) ? prev : [...prev, ev.item]
-          );
+          setRoomQueue((prev) => (prev.some((q) => q.id === ev.item.id) ? prev : [...prev, ev.item]));
+        } else if (ev.type === "updateQueue") {
+          setRoomQueue(ev.queue);
         } else if (ev.type === "sendMessage") {
-          setMessages((prev) =>
-            prev.some((m) => m.id === ev.message.id) ? prev : [...prev, ev.message]
-          );
+          setMessages((prev) => (prev.some((m) => m.id === ev.message.id) ? prev : [...prev, ev.message]));
+          notifyIncomingRef.current(ev.message);
         } else if (ev.type === "sendReaction") {
           setFloatingReactions((prev) => [...prev.slice(-10), ev.reaction]);
           window.setTimeout(() => {
@@ -131,9 +241,32 @@ export const ListenTogetherRoomPage: React.FC = () => {
       },
       (list) => setParticipants(list)
     );
+
     connRef.current = conn;
     setTransport(conn.transport);
+
+    // Ask active peers/Host for latest playback state & queue right after joining
+    const reqTimer = window.setTimeout(() => {
+      conn.send({ type: "syncStateRequest", senderId: myId });
+    }, 350);
+
+    // Periodic drift correction heartbeat (~5s) from active playing peer/Host
+    const hb = window.setInterval(() => {
+      if ((isHost || isPlayingRef.current) && currentTrackRef.current) {
+        conn.send({
+          type: "syncHeartbeat",
+          senderId: myId,
+          currentTrack: currentTrackRef.current,
+          isPlaying: isPlayingRef.current,
+          currentTime: currentTimeRef.current,
+          updatedAt: Date.now(),
+        });
+      }
+    }, 5000);
+
     return () => {
+      window.clearTimeout(reqTimer);
+      window.clearInterval(hb);
       conn.disconnect();
       connRef.current = null;
     };
@@ -142,6 +275,26 @@ export const ListenTogetherRoomPage: React.FC = () => {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
+
+  const handleUnlockGuestAudio = () => {
+    if (!pendingSync) return;
+    suppressSyncRef.current = true;
+    void playTrack(pendingSync.track, [pendingSync.track, ...roomQueue.map((q) => q.track)]).then(() => {
+      seek(pendingSync.position);
+      if (!isPlayingRef.current && pendingSync.isPlaying) {
+        togglePlay();
+      }
+      setPendingSync(null);
+      window.setTimeout(() => {
+        suppressSyncRef.current = false;
+      }, 300);
+    });
+  };
+
+  const broadcastQueueUpdate = (next: RoomQueueItem[]) => {
+    setRoomQueue(next);
+    connRef.current?.send({ type: "updateQueue", queue: next, senderId: myId });
+  };
 
   const handleCopyLink = async () => {
     const url = `${window.location.origin}/room/${code}?name=${encodeURIComponent(roomName)}&mode=${roomMode}`;
@@ -160,6 +313,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
     }
     const nextPlaying = !isPlaying;
     togglePlay();
+    setPendingSync(null);
     if (!suppressSyncRef.current) {
       connRef.current?.send({
         type: nextPlaying ? "play" : "pause",
@@ -176,6 +330,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
   };
 
   const handlePlayTrackInRoom = (tr: Track) => {
+    setPendingSync(null);
     void playTrack(tr, [tr, ...roomQueue.map((q) => q.track)]);
     connRef.current?.send({
       type: "changeTrack",
@@ -186,7 +341,20 @@ export const ListenTogetherRoomPage: React.FC = () => {
     });
   };
 
-  const handleAddTrackToQueue = (tr: Track) => {
+  const handlePickTrackFromModal = (tr: Track) => {
+    if (replaceIndex !== null) {
+      const next = roomQueue.map((item, idx) =>
+        idx === replaceIndex
+          ? { ...item, track: tr, addedBy: myName, addedByColor: myColor, addedAt: Date.now() }
+          : item
+      );
+      broadcastQueueUpdate(next);
+      setReplaceIndex(null);
+      setAddModalOpen(false);
+      showToast(isId ? `Lagu diganti menjadi "${tr.title}"` : `Swapped to "${tr.title}"`);
+      return;
+    }
+
     const item: RoomQueueItem = {
       id: `rq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       track: tr,
@@ -202,6 +370,9 @@ export const ListenTogetherRoomPage: React.FC = () => {
     }
   };
 
+  // Single Blend Playlist Card (create once, overwrite/update on repeat clicks)
+  const savedBlendPlaylist = savedBlendId ? playlists.find((p) => p.id === savedBlendId) : undefined;
+
   const handleSaveBlend = () => {
     const allTracks = [
       ...(currentTrack ? [currentTrack] : []),
@@ -211,13 +382,30 @@ export const ListenTogetherRoomPage: React.FC = () => {
       showToast(isId ? "Belum ada lagu di ruang ini" : "No tracks in this room yet");
       return;
     }
-    const created = createPlaylist(
-      `Blend · ${roomName}`,
-      isId ? `Playlist kolaborasi dari ruang #${code}` : `Collaborative blend from room #${code}`
-    );
-    allTracks.forEach((tr) => addTrackToPlaylist(created.id, tr));
-    showToast(isId ? "Disimpan ke Pustaka sebagai Blend" : "Saved to Library as Blend");
-    navigate(`/playlist/${created.id}`);
+    const blendName = `Blend: ${roomName}`;
+    const blendDesc = isId
+      ? `Playlist kolaborasi dari ruang #${code} (${participants.length} peserta)`
+      : `Collaborative blend from room #${code} (${participants.length} listeners)`;
+
+    if (savedBlendPlaylist) {
+      updatePlaylist(savedBlendPlaylist.id, {
+        name: blendName,
+        description: blendDesc,
+        tracks: allTracks,
+      });
+      showToast(isId ? "Kartu Playlist Blend diperbarui" : "Blend playlist updated");
+      return;
+    }
+
+    const created = createPlaylist(blendName, blendDesc);
+    updatePlaylist(created.id, { tracks: allTracks });
+    setSavedBlendId(created.id);
+    try {
+      localStorage.setItem(`melodra_room_blend_${code}`, created.id);
+    } catch {
+      // ignore
+    }
+    showToast(isId ? "Disimpan sebagai 1 Playlist Blend" : "Saved as Blend playlist");
   };
 
   const handleSendMessage = (e: React.FormEvent) => {
@@ -268,193 +456,198 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const pct = Math.max(0, Math.min(100, (currentTime / safeDur) * 100));
 
   const renderPlayerCard = () => (
-    <div
-      className="relative p-5 rounded-3xl border space-y-4 overflow-hidden melodra-glass"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
-    >
-      {/* Floating Emoji Reactions */}
-      <div className="pointer-events-none absolute right-4 bottom-20 z-20 flex flex-col items-center gap-1">
-        <AnimatePresence>
-          {floatingReactions.map((r) => (
-            <motion.span
-              key={r.id}
-              initial={{ opacity: 0, y: 18, scale: 0.7 }}
-              animate={{ opacity: 1, y: -42, scale: 1.25 }}
-              exit={{ opacity: 0, y: -76, scale: 0.9 }}
-              transition={{ duration: 1.8, ease: "easeOut" }}
-              className="text-2xl drop-shadow"
-            >
-              {r.emoji}
-            </motion.span>
-          ))}
-        </AnimatePresence>
-      </div>
-
-      <div className="flex items-center gap-4">
-        <div
-          className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border shrink-0 bg-black/20 flex items-center justify-center"
-          style={{ borderColor: "var(--border)" }}
-        >
-          {currentTrack?.cover ? (
-            <img src={currentTrack.cover} alt={currentTrack.title} className="w-full h-full object-cover" />
-          ) : (
-            <Radio size={28} style={{ color: "var(--text-secondary)" }} />
-          )}
-        </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+    <div className="space-y-3">
+      {/* One-tap autoplay unlock banner for Guests */}
+      <AnimatePresence>
+        {pendingSync && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            onClick={handleUnlockGuestAudio}
+            className="w-full px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold cursor-pointer shadow-lg"
             style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
           >
-            LIVE · {transport === "supabase" ? "Cloud" : "Local Sync"}
-          </span>
-          <h2 className="font-display text-xl sm:text-2xl font-bold truncate" style={{ color: "var(--text-primary)" }}>
-            {currentTrack?.title || (isId ? "Belum ada lagu diputar" : "No track playing")}
-          </h2>
-          <p className="text-sm truncate" style={{ color: "var(--text-secondary)" }}>
-            {currentTrack?.artist || (isId ? "Tambahkan lagu ke ruang untuk mulai" : "Add a track to start")}
-          </p>
-        </div>
-      </div>
+            <Volume2 size={16} />
+            <span>
+              {isId
+                ? `Ketuk untuk Mulai Mendengarkan Bareng · ${pendingSync.track.title}`
+                : `Tap to Listen Together · ${pendingSync.track.title}`}
+            </span>
+          </motion.button>
+        )}
+      </AnimatePresence>
 
-      {/* Synced progress bar */}
-      <div className="space-y-1">
-        <input
-          type="range"
-          min={0}
-          max={safeDur}
-          value={Math.min(currentTime, safeDur)}
-          onChange={(e) => handleSeekSync(Number(e.target.value))}
-          className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
-          style={{
-            background: `linear-gradient(90deg, var(--accent) ${pct}%, var(--border) ${pct}%)`,
-          }}
-        />
-        <div className="flex items-center justify-between text-[11px] font-mono" style={{ color: "var(--text-secondary)" }}>
-          <span>{FORMAT_DURATION(currentTime)}</span>
-          <span>{FORMAT_DURATION(safeDur)}</span>
+      <div
+        className="relative p-5 rounded-3xl border space-y-4 overflow-hidden melodra-glass"
+        style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
+      >
+        {/* Floating Emoji Reactions */}
+        <div className="pointer-events-none absolute right-4 bottom-20 z-20 flex flex-col items-center gap-1">
+          <AnimatePresence>
+            {floatingReactions.map((r) => (
+              <motion.span
+                key={r.id}
+                initial={{ opacity: 0, y: 18, scale: 0.7 }}
+                animate={{ opacity: 1, y: -42, scale: 1.25 }}
+                exit={{ opacity: 0, y: -76, scale: 0.9 }}
+                transition={{ duration: 1.8, ease: "easeOut" }}
+                className="text-2xl drop-shadow"
+              >
+                {r.emoji}
+              </motion.span>
+            ))}
+          </AnimatePresence>
         </div>
-      </div>
 
-      {/* Controls */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          {REACTIONS.map((emoji) => (
-            <motion.button
-              key={emoji}
+        <div className="flex items-center gap-4">
+          <div
+            className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden border shrink-0 bg-black/20 flex items-center justify-center"
+            style={{ borderColor: "var(--border)" }}
+          >
+            {currentTrack?.cover ? (
+              <img src={currentTrack.cover} alt={currentTrack.title} className="w-full h-full object-cover" />
+            ) : (
+              <Radio size={28} style={{ color: "var(--text-secondary)" }} />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+              style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+            >
+              LIVE · {transport === "supabase" ? "Cloud" : "Local Sync"}
+            </span>
+            <h2 className="font-display text-xl sm:text-2xl font-bold truncate" style={{ color: "var(--text-primary)" }}>
+              {currentTrack?.title || (isId ? "Belum ada lagu diputar" : "No track playing")}
+            </h2>
+            <p className="text-sm truncate" style={{ color: "var(--text-secondary)" }}>
+              {currentTrack?.artist || (isId ? "Tambahkan lagu ke ruang untuk mulai" : "Add a track to start")}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <input
+            type="range"
+            min={0}
+            max={safeDur}
+            value={Math.min(currentTime, safeDur)}
+            onChange={(e) => handleSeekSync(Number(e.target.value))}
+            className="w-full h-1.5 rounded-full appearance-none cursor-pointer"
+            style={{
+              background: `linear-gradient(90deg, var(--accent) ${pct}%, var(--border) ${pct}%)`,
+            }}
+          />
+          <div className="flex items-center justify-between text-[11px] font-mono" style={{ color: "var(--text-secondary)" }}>
+            <span>{FORMAT_DURATION(currentTime)}</span>
+            <span>{FORMAT_DURATION(safeDur)}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {REACTIONS.map((emoji) => (
+              <motion.button
+                key={emoji}
+                type="button"
+                whileTap={{ scale: 0.85 }}
+                onClick={() => handleReaction(emoji)}
+                className="w-9 h-9 rounded-full border flex items-center justify-center text-base cursor-pointer"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
+              >
+                {emoji}
+              </motion.button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
               type="button"
-              whileTap={{ scale: 0.85 }}
-              onClick={() => handleReaction(emoji)}
-              className="w-9 h-9 rounded-full border flex items-center justify-center text-base cursor-pointer"
-              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
+              onClick={playPrev}
+              aria-label="Sebelumnya"
+              className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
             >
-              {emoji}
-            </motion.button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={playPrev}
-            aria-label="Sebelumnya"
-            className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
-            style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
-          >
-            <SkipBack size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={handleTogglePlaySync}
-            aria-label={isPlaying ? "Jeda" : "Putar"}
-            className="w-12 h-12 rounded-full flex items-center justify-center cursor-pointer shadow-lg"
-            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-          >
-            {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-          </button>
-          <button
-            type="button"
-            onClick={playNext}
-            aria-label="Berikutnya"
-            className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
-            style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
-          >
-            <SkipForward size={16} />
-          </button>
+              <SkipBack size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleTogglePlaySync}
+              aria-label={isPlaying ? "Jeda" : "Putar"}
+              className="w-12 h-12 rounded-full flex items-center justify-center cursor-pointer shadow-lg"
+              style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+            >
+              {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+            </button>
+            <button
+              type="button"
+              onClick={playNext}
+              aria-label="Berikutnya"
+              className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+            >
+              <SkipForward size={16} />
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 
-  const renderQueuePanel = () => (
-    <div
-      className="p-4 sm:p-5 rounded-3xl border space-y-3 melodra-glass"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-            {isId ? "Antrean Kolaborasi" : "Collaborative Queue"} ({roomQueue.length})
-          </h3>
-          <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            {isId ? "Semua peserta bisa menambah lagu" : "Everyone can add songs"}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleSaveBlend}
-            className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full border text-xs font-semibold cursor-pointer"
-            style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
-          >
-            <Sparkles size={13} />
-            <span>{isId ? "Simpan Blend" : "Save Blend"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setAddModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full text-xs font-semibold cursor-pointer"
-            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-          >
-            <Plus size={14} />
-            <span>{isId ? "Tambah Lagu" : "Add Song"}</span>
-          </button>
-        </div>
-      </div>
+  const renderQueueSection = () => (
+    <div className="space-y-4">
+      <CollaborativeQueue
+        items={roomQueue}
+        isId={isId}
+        onPlayItem={handlePlayTrackInRoom}
+        onAddSong={() => {
+          setReplaceIndex(null);
+          setAddModalOpen(true);
+        }}
+        onSaveBlend={handleSaveBlend}
+        onMoveTop={(idx) => {
+          if (idx <= 0) return;
+          const next = [...roomQueue];
+          const [picked] = next.splice(idx, 1);
+          next.unshift(picked);
+          broadcastQueueUpdate(next);
+        }}
+        onMoveUp={(idx) => {
+          if (idx <= 0) return;
+          const next = [...roomQueue];
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+          broadcastQueueUpdate(next);
+        }}
+        onMoveDown={(idx) => {
+          if (idx >= roomQueue.length - 1) return;
+          const next = [...roomQueue];
+          [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+          broadcastQueueUpdate(next);
+        }}
+        onReplace={(idx) => {
+          setReplaceIndex(idx);
+          setAddModalOpen(true);
+        }}
+        onRemove={(idx) => {
+          broadcastQueueUpdate(roomQueue.filter((_, i) => i !== idx));
+        }}
+      />
 
-      {roomQueue.length === 0 ? (
-        <p className="text-xs py-6 text-center" style={{ color: "var(--text-secondary)" }}>
-          {isId ? "Belum ada lagu di antrean ruang. Tekan Tambah Lagu!" : "Queue is empty. Tap Add Song!"}
-        </p>
-      ) : (
-        <div className="space-y-2 max-h-[340px] overflow-y-auto no-scrollbar">
-          {roomQueue.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handlePlayTrackInRoom(item.track)}
-              className="w-full p-2.5 rounded-2xl border flex items-center gap-3 text-left cursor-pointer hover:opacity-90"
-              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
-            >
-              <img src={item.track.cover} alt={item.track.title} className="w-11 h-11 rounded-xl object-cover shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-                  {item.track.title}
-                </p>
-                <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                  {item.track.artist}
-                </p>
-              </div>
-              <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold shrink-0 border"
-                style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
-              >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.addedByColor }} />
-                {isId ? `Oleh ${item.addedBy}` : `By ${item.addedBy}`}
-              </span>
-            </button>
-          ))}
-        </div>
+      {/* Strictly 1 Blend Playlist Card directly beneath the Collaborative Queue */}
+      {savedBlendPlaylist && (
+        <BlendPreviewCard
+          playlist={savedBlendPlaylist}
+          participantCount={participants.length}
+          isId={isId}
+          onOpen={() => navigate(`/playlist/${savedBlendPlaylist.id}`)}
+          onPlayAll={() => {
+            if (savedBlendPlaylist.tracks[0]) {
+              handlePlayTrackInRoom(savedBlendPlaylist.tracks[0]);
+            }
+          }}
+        />
       )}
     </div>
   );
@@ -466,11 +659,34 @@ export const ListenTogetherRoomPage: React.FC = () => {
     >
       <div className="px-4 py-3 border-b flex items-center justify-between shrink-0" style={{ borderColor: "var(--border)" }}>
         <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Live Chat" : "Live Chat"}
+          Live Chat
         </h3>
-        <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
-          {participants.length} {isId ? "online" : "online"}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
+            {participants.length} online
+          </span>
+          <button
+            type="button"
+            onClick={() => void requestPermission()}
+            title={
+              permission === "granted"
+                ? isId
+                  ? "Notifikasi chat aktif"
+                  : "Chat notifications enabled"
+                : isId
+                  ? "Aktifkan notifikasi chat"
+                  : "Enable chat notifications"
+            }
+            aria-label="Notifikasi chat"
+            className="w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer"
+            style={{
+              borderColor: "var(--border)",
+              color: permission === "granted" ? "var(--accent)" : "var(--text-secondary)",
+            }}
+          >
+            {permission === "granted" ? <Bell size={13} /> : <BellOff size={13} />}
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
@@ -536,6 +752,44 @@ export const ListenTogetherRoomPage: React.FC = () => {
       transition={{ duration: 0.2 }}
       className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-10 space-y-4"
     >
+      {/* Floating In-App Chat Notification Toast */}
+      <AnimatePresence>
+        {toastMsg && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: -20, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.96 }}
+            onClick={() => {
+              setMobileTab("chat");
+              dismissToast();
+            }}
+            className="fixed top-4 right-4 z-[80] max-w-xs px-4 py-3 rounded-2xl border shadow-2xl flex items-center gap-3 text-left cursor-pointer melodra-glass"
+            style={{
+              backgroundColor: "var(--glass-bg, var(--surface))",
+              borderColor: "var(--accent)",
+              backdropFilter: settings.materialStyle === "liquid" ? "blur(24px) saturate(180%)" : undefined,
+              WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(24px) saturate(180%)" : undefined,
+            }}
+          >
+            <span
+              className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
+              style={{ backgroundColor: toastMsg.senderColor }}
+            >
+              {toastMsg.senderName.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold truncate" style={{ color: "var(--accent)" }}>
+                {toastMsg.senderName}
+              </p>
+              <p className="text-xs truncate" style={{ color: "var(--text-primary)" }}>
+                {toastMsg.text}
+              </p>
+            </div>
+          </motion.button>
+        )}
+      </AnimatePresence>
+
       {/* Room Header */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -559,7 +813,6 @@ export const ListenTogetherRoomPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Participant avatars */}
           <div className="flex -space-x-2">
             {participants.slice(0, 4).map((p) => (
               <span
@@ -620,22 +873,33 @@ export const ListenTogetherRoomPage: React.FC = () => {
       <div className="hidden lg:grid lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-5">
           {renderPlayerCard()}
-          {renderQueuePanel()}
+          {renderQueueSection()}
         </div>
         <div className="lg:col-span-5">{renderChatPanel()}</div>
       </div>
 
       <div className="lg:hidden space-y-4">
         {mobileTab === "player" && renderPlayerCard()}
-        {mobileTab === "queue" && renderQueuePanel()}
+        {mobileTab === "queue" && renderQueueSection()}
         {mobileTab === "chat" && renderChatPanel()}
       </div>
 
-      {/* Quick Search Modal to Add Tracks to Room */}
+      {/* Quick Search Modal to Add or Replace Tracks in Room */}
       <ModalSheet
         open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        title={isId ? "Tambah Lagu ke Ruang" : "Add Song to Room"}
+        onClose={() => {
+          setAddModalOpen(false);
+          setReplaceIndex(null);
+        }}
+        title={
+          replaceIndex !== null
+            ? isId
+              ? "Ganti Lagu pada Slot Ini"
+              : "Swap Track in Slot"
+            : isId
+              ? "Tambah Lagu ke Ruang"
+              : "Add Song to Room"
+        }
       >
         <div className="space-y-3">
           <form onSubmit={(e) => void handleQuickSearch(e)} className="flex gap-2">
@@ -665,7 +929,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
               <button
                 key={tr.id}
                 type="button"
-                onClick={() => handleAddTrackToQueue(tr)}
+                onClick={() => handlePickTrackFromModal(tr)}
                 className="w-full p-2 rounded-xl border flex items-center gap-3 text-left cursor-pointer hover:opacity-90"
                 style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
               >

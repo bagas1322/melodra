@@ -101,7 +101,7 @@ interface MelodraContextValue {
     patch: Partial<
       Pick<
         Playlist,
-        "name" | "description" | "coverDataUrl" | "coverColor" | "bannerDataUrl" | "bannerColor" | "pinned"
+        "name" | "description" | "coverDataUrl" | "coverColor" | "bannerDataUrl" | "bannerColor" | "pinned" | "tracks"
       >
     >
   ) => void;
@@ -974,7 +974,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       patch: Partial<
         Pick<
           Playlist,
-          "name" | "description" | "coverDataUrl" | "coverColor" | "bannerDataUrl" | "bannerColor" | "pinned"
+          "name" | "description" | "coverDataUrl" | "coverColor" | "bannerDataUrl" | "bannerColor" | "pinned" | "tracks"
         >
       >
     ) => {

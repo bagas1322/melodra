@@ -49,6 +49,26 @@ export type RoomEvent =
   | { type: "seek"; position: number; senderId: string; at: number }
   | { type: "changeTrack"; track: Track; position: number; senderId: string; at: number }
   | { type: "addQueueItem"; item: RoomQueueItem; senderId: string }
+  | { type: "updateQueue"; queue: RoomQueueItem[]; senderId: string }
+  | { type: "syncStateRequest"; senderId: string }
+  | {
+      type: "syncStateResponse";
+      targetId: string;
+      senderId: string;
+      currentTrack: Track | null;
+      isPlaying: boolean;
+      currentTime: number;
+      updatedAt: number;
+      queue: RoomQueueItem[];
+    }
+  | {
+      type: "syncHeartbeat";
+      senderId: string;
+      currentTrack: Track | null;
+      isPlaying: boolean;
+      currentTime: number;
+      updatedAt: number;
+    }
   | { type: "sendMessage"; message: RoomChatMessage }
   | { type: "sendReaction"; reaction: RoomReaction }
   | { type: "presencePing"; participant: RoomParticipant };
