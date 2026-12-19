@@ -141,12 +141,13 @@ export const NowPlayingPage: React.FC = () => {
 
   const activeLyricIndex = useMemo(() => {
     if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
-    let idx = -1;
-    for (let i = 0; i < lyrics.lines.length; i++) {
-      if (lyrics.lines[i].time <= currentTime + 0.25) idx = i;
-      else break;
+    const t = Number(currentTime) || 0;
+    for (let i = lyrics.lines.length - 1; i >= 0; i--) {
+      const lineTime = Number(lyrics.lines[i].time) || 0;
+      if (t >= lineTime - 0.15) return i;
     }
-    return idx;
+    // Default highlight to line 0 so lyrics never look entirely dim before the first timestamp
+    return 0;
   }, [lyrics, currentTime]);
 
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
@@ -275,7 +276,7 @@ export const NowPlayingPage: React.FC = () => {
     return (
       <div
         className={compact ? "space-y-4" : "space-y-5"}
-        style={{ paddingTop: "32vh", paddingBottom: "45vh" }}
+        style={{ paddingTop: "10vh", paddingBottom: "32vh" }}
       >
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
@@ -530,12 +531,11 @@ export const NowPlayingPage: React.FC = () => {
               type="button"
               onClick={() => navigate(-1)}
               aria-label="Kembali"
-              className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
-              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              className="w-10 h-10 rounded-full border border-white/25 bg-white/10 backdrop-blur-md flex items-center justify-center cursor-pointer text-white"
             >
               <ChevronDownIcon size={18} />
             </button>
-            <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--text-secondary)" }}>
+            <span className="text-xs font-semibold uppercase tracking-widest text-white/80">
               {isId ? "Sedang Diputar" : "Now Playing"}
             </span>
           </div>
@@ -595,7 +595,10 @@ export const NowPlayingPage: React.FC = () => {
         </header>
 
         {desktopLayout === "centered" ? (
-          <div className="flex-1 flex flex-col items-center justify-center max-w-xl mx-auto w-full gap-6 py-2">
+          <div
+            key="desktop-mode-centered"
+            className="relative z-10 flex-1 flex flex-col items-center justify-center max-w-xl mx-auto w-full gap-6 py-2"
+          >
             <div className="w-full max-w-[360px] aspect-square flex items-center justify-center">
               {mediaMode === "video" ? (
                 renderMutedVideo()
@@ -634,8 +637,7 @@ export const NowPlayingPage: React.FC = () => {
                 <img
                   src={currentTrack.cover}
                   alt={currentTrack.album || currentTrack.title}
-                  className="w-full h-full rounded-2xl object-cover border"
-                  style={{ borderColor: "var(--border)" }}
+                  className="w-full h-full rounded-2xl object-cover shadow-2xl border border-white/15"
                 />
               )}
             </div>
@@ -643,10 +645,10 @@ export const NowPlayingPage: React.FC = () => {
             <div className="w-full space-y-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h1 className="font-display text-3xl font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                  <h1 className="font-display text-3xl font-bold truncate text-white">
                     {currentTrack.title}
                   </h1>
-                  <p className="text-base truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  <p className="text-base truncate mt-0.5 text-white/75">
                     {currentTrack.artist}
                   </p>
                 </div>
@@ -655,15 +657,14 @@ export const NowPlayingPage: React.FC = () => {
                     type="button"
                     onClick={() => toggleLike(currentTrack)}
                     className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
-                    style={{ color: liked ? "var(--accent)" : "var(--text-secondary)" }}
+                    style={{ color: liked ? "var(--accent)" : "#FFFFFF" }}
                   >
                     <HeartIcon size={22} filled={liked} />
                   </button>
                   <button
                     type="button"
                     onClick={() => setMenuOpen((o) => !o)}
-                    className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
-                    style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+                    className="w-11 h-11 rounded-full border border-white/25 bg-white/10 flex items-center justify-center cursor-pointer text-white"
                   >
                     <MoreIcon size={20} />
                   </button>
@@ -671,7 +672,7 @@ export const NowPlayingPage: React.FC = () => {
                 </div>
               </div>
 
-              {renderTransport("var(--text-primary)", "var(--text-secondary)")}
+              {renderTransport("#FFFFFF", "rgba(255,255,255,0.72)")}
             </div>
           </div>
         ) : (
