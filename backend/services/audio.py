@@ -423,14 +423,13 @@ async def resolve_audio_stream(
                 if "sign in to confirm" in msg or "not a bot" in msg:
                     break
 
-        # Try Audius full-track stream before falling back to 30s preview.
+        # Try Audius full-track stream; never silently fall back to a 30s preview clip.
         audius = await _fallback_audius(title, artist, expected_duration)
         if audius:
             _stream_cache.set(key, audius)
             return audius
 
-        # Last-resort fallback so playback still produces audio if yt-dlp is blocked/rate-limited.
-        return await _fallback_preview(title, artist)
+        return None
 
     task = asyncio.create_task(_run())
     if not fresh:
