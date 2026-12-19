@@ -76,12 +76,8 @@ export interface PlayHistoryEntry {
 }
 
 export type ThemeMode =
-  | "obsidian-soft"
-  | "matte-charcoal"
-  | "nordic-slate"
-  | "espresso-cream"
-  | "warm-paper"
   | "pure-mist"
+  | "warm-paper"
   | "matcha-paper"
   | "blush-stone";
 export type MaterialStyle = "solid" | "liquid";

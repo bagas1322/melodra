@@ -13,6 +13,7 @@ class WebAudioEnhancer {
   private trebleNode: BiquadFilterNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private recordDest: MediaStreamAudioDestinationNode | null = null;
   private attachedEl: HTMLAudioElement | null = null;
   private freqBuffer: Uint8Array<ArrayBuffer> | null = null;
   private mode: EnhancementMode = "flat";
@@ -81,6 +82,49 @@ class WebAudioEnhancer {
   resume(): void {
     if (this.ctx && this.ctx.state === "suspended") {
       void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  /**
+   * Mengambil MediaStream audio dari node Web Audio tunggal (singleton)
+   * tanpa memanggil createMediaElementSource() dua kali pada elemen <audio> yang sama.
+   */
+  async getRecordingAudioStream(audioEl: HTMLAudioElement): Promise<MediaStream | null> {
+    if (typeof window === "undefined") return null;
+    if (!this.ctx || !this.source) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      try {
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaElementSource(audioEl);
+        source.connect(ctx.destination);
+        this.ctx = ctx;
+        this.source = source;
+        this.attachedEl = audioEl;
+      } catch {
+        return null;
+      }
+    }
+
+    if (this.ctx.state === "suspended") {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // Ignore resume failure
+      }
+    }
+
+    try {
+      if (!this.recordDest) {
+        this.recordDest = this.ctx.createMediaStreamDestination();
+        const outputNode: AudioNode = this.analyser || this.source;
+        outputNode.connect(this.recordDest);
+      }
+      return this.recordDest.stream;
+    } catch {
+      return null;
     }
   }
 

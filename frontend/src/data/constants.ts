@@ -38,12 +38,8 @@ export const THEME_OPTIONS: {
   border: string;
   ink: string;
 }[] = [
-  { id: "obsidian-soft", label: "Obsidian Soft", bg: "#111110", surface: "#191917", border: "#2A2A27", ink: "#F2EFE9" },
-  { id: "matte-charcoal", label: "Matte Charcoal", bg: "#141517", surface: "#1C1E21", border: "#2C2F33", ink: "#F0F2F5" },
-  { id: "nordic-slate", label: "Nordic Slate", bg: "#12171D", surface: "#19212A", border: "#27323E", ink: "#EDF2F7" },
-  { id: "espresso-cream", label: "Espresso Cream", bg: "#191412", surface: "#231C19", border: "#342A25", ink: "#F3ECE6" },
-  { id: "warm-paper", label: "Warm Paper", bg: "#F5F2EB", surface: "#FFFFFF", border: "#E4DFD4", ink: "#181816" },
   { id: "pure-mist", label: "Pure Mist", bg: "#F4F5F7", surface: "#FFFFFF", border: "#E2E5E9", ink: "#17181A" },
+  { id: "warm-paper", label: "Warm Paper", bg: "#F5F2EB", surface: "#FFFFFF", border: "#E4DFD4", ink: "#181816" },
   { id: "matcha-paper", label: "Matcha Paper", bg: "#F1F4EF", surface: "#FBFCFA", border: "#DCE2D8", ink: "#1D241C" },
   { id: "blush-stone", label: "Blush Stone", bg: "#F6F1F0", surface: "#FCFAF9", border: "#E5DCDA", ink: "#241D1D" },
 ];
@@ -230,8 +226,9 @@ export const AUDIO_QUALITY_OPTIONS: {
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  theme: "obsidian-soft",
-  materialStyle: "solid",
+  theme: "pure-mist",
+  materialStyle: "liquid",
+  styleConcept: "minimal",
   accent: "vermilion",
   language: "id",
   font: "sans",

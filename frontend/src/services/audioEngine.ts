@@ -9,6 +9,7 @@ class AudioEngine {
   constructor() {
     this.audio = document.createElement("audio");
     this.audio.preload = "auto";
+    this.audio.crossOrigin = "anonymous";
     this.audio.setAttribute("playsinline", "true");
     this.audio.setAttribute("webkit-playsinline", "true");
     this.audio.setAttribute("aria-hidden", "true");

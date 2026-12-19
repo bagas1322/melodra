@@ -44,9 +44,16 @@ function writeJson<T>(key: string, value: T): void {
   }
 }
 
+const VALID_LIGHT_THEMES = new Set(["pure-mist", "warm-paper", "matcha-paper", "blush-stone"]);
+
 export const storage = {
   getSettings(): AppSettings {
-    return { ...DEFAULT_SETTINGS, ...readJson<Partial<AppSettings>>(KEYS.settings, {}) };
+    const saved = readJson<Partial<AppSettings>>(KEYS.settings, {});
+    const merged: AppSettings = { ...DEFAULT_SETTINGS, ...saved };
+    if (!VALID_LIGHT_THEMES.has(merged.theme)) {
+      merged.theme = "pure-mist";
+    }
+    return merged;
   },
   setSettings(settings: AppSettings): void {
     writeJson(KEYS.settings, settings);

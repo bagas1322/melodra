@@ -67,22 +67,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         powerSaver={settings.animatedBgPowerSaver}
       />
 
-      {/* Global ambient light layer so Liquid Glass blur visibly refracts color even without a playing track */}
+      {/* Lightweight static gradient tint from active cover palette for Liquid Glass refraction */}
       {isLiquid && (
-        <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
-          <div
-            className="absolute -top-32 -left-28 w-[520px] h-[520px] rounded-full blur-[120px] opacity-35 transition-colors duration-1000"
-            style={{ backgroundColor: ambientPalette.primary }}
-          />
-          <div
-            className="absolute -bottom-32 -right-24 w-[480px] h-[480px] rounded-full blur-[120px] opacity-30 transition-colors duration-1000"
-            style={{ backgroundColor: ambientPalette.secondary }}
-          />
-          <div
-            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] rounded-full blur-[120px] opacity-20 transition-colors duration-1000"
-            style={{ backgroundColor: "var(--accent)" }}
-          />
-        </div>
+        <div
+          className="fixed inset-0 z-0 pointer-events-none"
+          aria-hidden="true"
+          style={{
+            background: `radial-gradient(ellipse 75% 55% at 15% 8%, ${ambientPalette.primary}22 0%, transparent 65%), radial-gradient(ellipse 65% 50% at 88% 92%, ${ambientPalette.secondary}1c 0%, transparent 65%)`,
+          }}
+        />
       )}
 
       {showDesktopSidebar && (

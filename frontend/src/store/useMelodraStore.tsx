@@ -179,11 +179,11 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const color =
         settings.theme === "warm-paper"
           ? "#F5F2EB"
-          : settings.theme === "pure-mist"
-            ? "#F4F5F7"
-            : settings.theme === "matte-charcoal"
-              ? "#141517"
-              : "#111110";
+          : settings.theme === "matcha-paper"
+            ? "#F1F4EF"
+            : settings.theme === "blush-stone"
+              ? "#F6F1F0"
+              : "#F4F5F7";
       metaTheme.setAttribute("content", color);
     }
     storage.setSettings(settings);

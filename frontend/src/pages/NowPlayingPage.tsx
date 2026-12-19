@@ -561,17 +561,15 @@ export const NowPlayingPage: React.FC = () => {
     <>
       {/* Desktop / Window Full-Screen Immersive Layout (>= 1024px, sidebar hidden) */}
       <div className="hidden lg:flex relative overflow-hidden flex-col min-h-dvh px-8 xl:px-14 py-6 w-full">
-        {/* Liner-style ambient cover backdrop ('The cover becomes the background') */}
+        {/* Static soft ambient cover backdrop (zero moving/rotating GPU animation) */}
         {currentTrack.cover && (
-          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-neutral-950" aria-hidden="true">
-            <motion.img
+          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-neutral-900" aria-hidden="true">
+            <img
               src={currentTrack.cover}
               alt=""
-              animate={{ scale: [1.5, 1.62, 1.5], rotate: [0, 6, -5, 0] }}
-              transition={{ duration: 32, repeat: Infinity, ease: "easeInOut" }}
-              className="w-full h-full object-cover blur-[100px] saturate-[160%] opacity-85"
+              className="w-full h-full object-cover scale-125 blur-[72px] saturate-[140%] opacity-80"
             />
-            <div className="absolute inset-0 bg-black/28" />
+            <div className="absolute inset-0 bg-black/32" />
           </div>
         )}
         <header className="relative z-10 flex items-center justify-between gap-4 pb-6 shrink-0 max-w-6xl mx-auto w-full">
@@ -1048,9 +1046,10 @@ export const NowPlayingPage: React.FC = () => {
 
           <motion.button
             type="button"
-            whileTap={{ scale: 0.9 }}
-            onClick={() => setStylePickerOpen(true)}
+            whileTap={{ scale: 0.92 }}
+            onClick={() => setStylePickerOpen((v) => !v)}
             aria-label={isId ? "Pilih gaya player" : "Choose player style"}
+            aria-expanded={stylePickerOpen}
             className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer shrink-0 backdrop-blur-md"
             style={{
               borderColor:
@@ -1416,6 +1415,13 @@ export const NowPlayingPage: React.FC = () => {
         onClose={() => setStylePickerOpen(false)}
         value={mobileStyle}
         onSelect={(nextStyle) => updateSettings({ mobilePlayerStyle: nextStyle })}
+        concept={settings.styleConcept || "minimal"}
+        onSelectConcept={(nextConcept) =>
+          updateSettings({
+            styleConcept: nextConcept,
+            ...(nextConcept === "glass-cover" ? { materialStyle: "liquid" } : {}),
+          })
+        }
         isId={isId}
       />
     </>

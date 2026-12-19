@@ -1,4 +1,5 @@
 import { LyricLine, ShareRatio, Track } from "../types/music";
+import { webAudioEnhancer } from "./audioEnhancer";
 
 export type VideoLayoutPreset = "focus" | "lyrics" | "card";
 export type VideoBgStyle = "small" | "solid" | "blur" | "gradient";
@@ -332,22 +333,42 @@ export async function exportLyricsVideo(
   const coverImg = await loadCoverImageSafe(opts.track.cover);
   const picked = pickSupportedVideoMime();
 
-  const videoStream = canvas.captureStream(30);
-  // Best-effort attach audio track from active <audio> element when supported
+  const canvasStream = canvas.captureStream(30);
+  const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+  let hasAudioTrack = false;
+
+  // Gabungkan video canvas + audio track asli via Web Audio singleton (tanpa duplicate source node)
   if (audioEl) {
     try {
-      const cap = (audioEl as HTMLAudioElement & { captureStream?: () => MediaStream }).captureStream;
-      if (typeof cap === "function") {
-        const audioStream = cap.call(audioEl);
-        audioStream.getAudioTracks().forEach((tr) => videoStream.addTrack(tr));
+      audioEl.crossOrigin = "anonymous";
+      const recStream = await webAudioEnhancer.getRecordingAudioStream(audioEl);
+      if (recStream) {
+        const audioTracks = recStream.getAudioTracks();
+        if (audioTracks.length > 0) {
+          audioTracks.forEach((tr) => combinedTracks.push(tr));
+          hasAudioTrack = true;
+        }
       }
     } catch {
-      // Some browsers/CORS streams disallow captureStream on <audio>; video-only still succeeds.
+      // Fall back to element captureStream below if supported
+    }
+
+    if (!hasAudioTrack) {
+      try {
+        const cap = (audioEl as HTMLAudioElement & { captureStream?: () => MediaStream }).captureStream;
+        if (typeof cap === "function") {
+          const fallbackStream = cap.call(audioEl);
+          fallbackStream.getAudioTracks().forEach((tr) => combinedTracks.push(tr));
+        }
+      } catch {
+        // Ignore unsupported browsers
+      }
     }
   }
 
+  const combinedStream = new MediaStream(combinedTracks);
   const chunks: BlobPart[] = [];
-  const recorder = new MediaRecorder(videoStream, { mimeType: picked.mimeType });
+  const recorder = new MediaRecorder(combinedStream, { mimeType: picked.mimeType });
   recorder.ondataavailable = (ev) => {
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
@@ -360,9 +381,14 @@ export async function exportLyricsVideo(
 
     const cleanup = () => {
       window.cancelAnimationFrame(raf);
-      videoStream.getTracks().forEach((t) => {
-        if (t.kind === "video") t.stop();
-      });
+      canvasStream.getVideoTracks().forEach((t) => t.stop());
+      if (audioEl) {
+        try {
+          audioEl.pause();
+        } catch {
+          // ignore
+        }
+      }
     };
 
     recorder.onerror = () => {
@@ -396,6 +422,15 @@ export async function exportLyricsVideo(
       },
       { once: true }
     );
+
+    if (audioEl) {
+      try {
+        audioEl.currentTime = Math.max(0, opts.startTime);
+        void audioEl.play().catch(() => {});
+      } catch {
+        // ignore seek/play race
+      }
+    }
 
     recorder.start(200);
 

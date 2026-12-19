@@ -1,23 +1,72 @@
-import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { MobilePlayerStyle } from "../../types/music";
-import { ModalSheet } from "../common/ModalSheet";
+import React, { useEffect } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check } from "lucide-react";
+import { MobilePlayerStyle, StyleConcept } from "../../types/music";
+
+interface ConceptOption {
+  id: StyleConcept;
+  label: string;
+  previewStyle: React.CSSProperties;
+  accentDot: string;
+}
+
+const CONCEPT_OPTIONS: ConceptOption[] = [
+  {
+    id: "minimal",
+    label: "Minimalis",
+    previewStyle: {
+      background: "linear-gradient(145deg, #FFFFFF 0%, #F1F3F6 100%)",
+      border: "1px solid rgba(15,23,42,0.1)",
+    },
+    accentDot: "#17181A",
+  },
+  {
+    id: "brutalist",
+    label: "Neo-Brutalism",
+    previewStyle: {
+      background: "#FFFDF5",
+      border: "2px solid #181816",
+      boxShadow: "2px 2px 0px #181816",
+    },
+    accentDot: "#C84B31",
+  },
+  {
+    id: "manga",
+    label: "Anime/Manga",
+    previewStyle: {
+      background:
+        "radial-gradient(rgba(24,24,22,0.16) 1px, transparent 1px), #FAF8F5",
+      backgroundSize: "6px 6px",
+      border: "1.5px solid #181816",
+    },
+    accentDot: "#3B5B7E",
+  },
+  {
+    id: "glass-cover",
+    label: "Liquid Glass",
+    previewStyle: {
+      background:
+        "linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(226,238,252,0.72) 100%)",
+      border: "1px solid rgba(255,255,255,0.9)",
+      boxShadow: "inset 0 1px 0 rgba(255,255,255,0.95)",
+    },
+    accentDot: "#4A6B5D",
+  },
+];
 
 interface StyleOption {
   id: MobilePlayerStyle;
   title: string;
-  desc: string;
   accent: string;
 }
 
 const STYLE_OPTIONS: StyleOption[] = [
-  { id: "radial", title: "Poster Radial", desc: "Cover melengkung + visualizer melingkar reaktif.", accent: "#C84B31" },
-  { id: "classic", title: "Cover Soft Fade", desc: "Cover penuh tepi-ke-tepi dengan gradasi lembut.", accent: "#3B5B7E" },
-  { id: "flagship", title: "Flagship Klasik", desc: "Tata letak editorial bersih & seimbang.", accent: "#4A6B5D" },
-  { id: "vinyl", title: "CD / Vinyl", desc: "Piringan hitam berputar klasik mengikuti lagu.", accent: "#C47F2B" },
-  { id: "canvas", title: "Visual Canvas", desc: "Fokus visual latar & atmosfer sinematik.", accent: "#6C6382" },
-  { id: "ipod", title: "iPod Retro", desc: "Nuansa klasik minimalis dengan layar kotak.", accent: "#5C6F4D" },
+  { id: "radial", title: "Radial", accent: "#C84B31" },
+  { id: "classic", title: "Soft Fade", accent: "#3B5B7E" },
+  { id: "flagship", title: "Flagship", accent: "#4A6B5D" },
+  { id: "vinyl", title: "Vinyl", accent: "#C47F2B" },
+  { id: "canvas", title: "Canvas", accent: "#6C6382" },
+  { id: "ipod", title: "iPod", accent: "#5C6F4D" },
 ];
 
 interface StyleCarouselPickerProps {
@@ -25,160 +74,172 @@ interface StyleCarouselPickerProps {
   onClose: () => void;
   value: MobilePlayerStyle;
   onSelect: (style: MobilePlayerStyle) => void;
+  concept?: StyleConcept;
+  onSelectConcept?: (concept: StyleConcept) => void;
   isId: boolean;
 }
 
+/**
+ * Anchored Context Menu Popover bergaya Liquid Glass terang yang membesar halus
+ * langsung dari tombol ikon Baju (Shirt) di header mobile /now-playing.
+ */
 export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
   open,
   onClose,
   value,
   onSelect,
+  concept = "minimal",
+  onSelectConcept,
   isId,
 }) => {
-  const initialIdx = Math.max(0, STYLE_OPTIONS.findIndex((s) => s.id === value));
-  const [activeIdx, setActiveIdx] = useState(initialIdx);
-
   useEffect(() => {
-    if (open) {
-      setActiveIdx(Math.max(0, STYLE_OPTIONS.findIndex((s) => s.id === value)));
-    }
-  }, [open, value]);
-
-  const current = STYLE_OPTIONS[activeIdx];
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   return (
-    <ModalSheet
-      open={open}
-      onClose={onClose}
-      title={isId ? "Pilih Gaya Player" : "Player Style"}
-    >
-      <div className="space-y-4">
-        {/* Carousel Card Preview */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveIdx((i) => (i <= 0 ? STYLE_OPTIONS.length - 1 : i - 1))}
-            aria-label="Sebelumnya"
-            className="w-9 h-9 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          >
-            <ChevronLeft size={16} />
-          </button>
-
+    <AnimatePresence>
+      {open && (
+        <>
+          {/* Click-outside scrim (tanpa blur berat agar tetap 60fps) */}
           <motion.div
-            key={current.id}
-            initial={{ opacity: 0, x: 20, scale: 0.96 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            transition={{ type: "spring", stiffness: 320, damping: 26 }}
-            drag="x"
-            dragConstraints={{ left: 0, right: 0 }}
-            onDragEnd={(_, info) => {
-              if (info.offset.x < -45) {
-                setActiveIdx((i) => (i + 1) % STYLE_OPTIONS.length);
-              } else if (info.offset.x > 45) {
-                setActiveIdx((i) => (i <= 0 ? STYLE_OPTIONS.length - 1 : i - 1));
-              }
-            }}
-            className="flex-1 rounded-2xl border p-4 text-center space-y-3 cursor-grab active:cursor-grabbing"
-            style={{
-              borderColor: current.id === value ? "var(--accent)" : "var(--border)",
-              backgroundColor: "var(--bg)",
-            }}
-          >
-            {/* Visual mini mockup */}
-            <div
-              className="mx-auto w-28 h-40 rounded-2xl border p-2.5 flex flex-col justify-between relative overflow-hidden"
-              style={{
-                borderColor: "rgba(255,255,255,0.18)",
-                background: `linear-gradient(160deg, ${current.accent} 0%, #141416 90%)`,
-              }}
-            >
-              {current.id === "radial" && (
-                <>
-                  <div className="w-16 h-16 mx-auto mt-2 rounded-full border-2 border-dashed border-white/75 flex items-center justify-center">
-                    <div className="w-10 h-10 rounded-full bg-white/30" />
-                  </div>
-                  <div className="flex items-end justify-between">
-                    <div className="space-y-1">
-                      <div className="w-12 h-2 rounded bg-white/85" />
-                      <div className="w-8 h-1.5 rounded bg-white/45" />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <div className="w-3 h-3 rounded-full bg-white/75" />
-                      <div className="w-3 h-3 rounded-full bg-white" />
-                    </div>
-                  </div>
-                </>
-              )}
-              {current.id === "vinyl" && (
-                <>
-                  <div className="w-20 h-20 mx-auto my-auto rounded-full border-4 border-white/25 bg-black/60 flex items-center justify-center">
-                    <div className="w-6 h-6 rounded-full bg-white/80" />
-                  </div>
-                  <div className="w-16 h-2 mx-auto rounded bg-white/70" />
-                </>
-              )}
-              {current.id !== "radial" && current.id !== "vinyl" && (
-                <>
-                  <div className="w-full aspect-square rounded-lg bg-white/25" />
-                  <div className="space-y-1">
-                    <div className="w-3/4 h-2 rounded bg-white/80" />
-                    <div className="w-1/2 h-1.5 rounded bg-white/45" />
-                  </div>
-                </>
-              )}
-            </div>
+            key="shirt-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={onClose}
+            className="fixed inset-0 z-50 bg-black/15"
+            aria-hidden="true"
+          />
 
-            <div>
-              <p className="font-display text-base font-bold" style={{ color: "var(--text-primary)" }}>
-                {current.title}
+          {/* Anchored Liquid Glass Popover */}
+          <motion.div
+            key="shirt-popover"
+            role="dialog"
+            aria-label={isId ? "Pilih tema & gaya pemutar" : "Choose theme & player style"}
+            initial={{ opacity: 0, scale: 0.86, y: -8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: -6 }}
+            transition={{ type: "spring", stiffness: 320, damping: 28, mass: 0.85 }}
+            style={{
+              transformOrigin: "top right",
+              top: "calc(3.9rem + env(safe-area-inset-top, 0px))",
+              right: "1rem",
+              background:
+                "linear-gradient(155deg, rgba(255,255,255,0.92) 0%, rgba(244,246,250,0.88) 100%)",
+              backdropFilter: "blur(26px) saturate(180%)",
+              WebkitBackdropFilter: "blur(26px) saturate(180%)",
+              borderColor: "rgba(255,255,255,0.85)",
+              boxShadow:
+                "0 20px 50px rgba(15,23,42,0.18), 0 4px 14px rgba(15,23,42,0.08), inset 0 1px 0 rgba(255,255,255,0.95)",
+              willChange: "transform, opacity",
+            }}
+            className="fixed z-[60] w-[286px] max-w-[calc(100vw-2rem)] rounded-3xl border p-3.5 space-y-3.5 text-[#17181A]"
+          >
+            {/* Theme Concept Mini Preview Cards */}
+            {onSelectConcept && (
+              <div className="space-y-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 px-0.5">
+                  {isId ? "Tema Tampilan" : "Theme Style"}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {CONCEPT_OPTIONS.map((item) => {
+                    const active = concept === item.id;
+                    return (
+                      <motion.button
+                        key={item.id}
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => onSelectConcept(item.id)}
+                        className="relative rounded-2xl p-2 text-left cursor-pointer"
+                        style={item.previewStyle}
+                      >
+                        <div className="flex items-center justify-between gap-1.5 mb-2">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: item.accentDot }}
+                          />
+                          {active && (
+                            <motion.span
+                              layoutId="active-concept-check"
+                              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                              className="w-4 h-4 rounded-full bg-[#17181A] text-white flex items-center justify-center"
+                            >
+                              <Check size={10} strokeWidth={3} />
+                            </motion.span>
+                          )}
+                        </div>
+                        <span className="block text-[11px] font-bold leading-tight text-[#17181A]">
+                          {item.label}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="h-px bg-black/8" />
+
+            {/* Player Layout Style Mini Pills */}
+            <div className="space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 px-0.5">
+                {isId ? "Gaya Pemutar" : "Player Layout"}
               </p>
-              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {current.desc}
-              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {STYLE_OPTIONS.map((item) => {
+                  const active = value === item.id;
+                  return (
+                    <motion.button
+                      key={item.id}
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => {
+                        onSelect(item.id);
+                        onClose();
+                      }}
+                      className="relative rounded-2xl p-1.5 border flex flex-col items-center gap-1 cursor-pointer bg-white/75"
+                      style={{
+                        borderColor: active ? item.accent : "rgba(15,23,42,0.08)",
+                      }}
+                    >
+                      <div
+                        className="w-full h-9 rounded-xl flex items-center justify-center relative overflow-hidden"
+                        style={{
+                          background: `linear-gradient(145deg, ${item.accent} 0%, ${item.accent}bb 100%)`,
+                        }}
+                      >
+                        {item.id === "radial" || item.id === "vinyl" ? (
+                          <span className="w-5 h-5 rounded-full border-2 border-white/80 bg-white/20" />
+                        ) : (
+                          <span className="w-6 h-5 rounded-md bg-white/35" />
+                        )}
+                        {active && (
+                          <motion.span
+                            layoutId="active-style-check"
+                            transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                            className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-white text-[#17181A] flex items-center justify-center shadow-sm"
+                          >
+                            <Check size={9} strokeWidth={3} />
+                          </motion.span>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-semibold leading-none text-[#17181A] truncate max-w-full">
+                        {item.title}
+                      </span>
+                    </motion.button>
+                  );
+                })}
+              </div>
             </div>
           </motion.div>
-
-          <button
-            type="button"
-            onClick={() => setActiveIdx((i) => (i + 1) % STYLE_OPTIONS.length)}
-            aria-label="Berikutnya"
-            className="w-9 h-9 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
-            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
-          >
-            <ChevronRight size={16} />
-          </button>
-        </div>
-
-        {/* Dots */}
-        <div className="flex items-center justify-center gap-1.5">
-          {STYLE_OPTIONS.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setActiveIdx(idx)}
-              aria-label={s.title}
-              className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                idx === activeIdx ? "w-5" : "w-1.5 opacity-40"
-              }`}
-              style={{ backgroundColor: "var(--accent)" }}
-            />
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            onSelect(current.id);
-            onClose();
-          }}
-          className="w-full min-h-[46px] rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-          style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-        >
-          <Check size={16} />
-          <span>{isId ? `Terapkan ${current.title}` : `Set ${current.title}`}</span>
-        </button>
-      </div>
-    </ModalSheet>
+        </>
+      )}
+    </AnimatePresence>
   );
 };

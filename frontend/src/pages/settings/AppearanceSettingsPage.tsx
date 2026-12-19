@@ -125,20 +125,17 @@ export const AppearanceSettingsPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 4 Animated Background Themes */}
+      {/* Static Light Surface Gradient Backdrop (no heavy moving animations) */}
       <section className="space-y-3">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Tema Animasi Background" : "Animated Background Theme"}
+          {isId ? "Nuansa Latar Belakang (Statis)" : "Background Backdrop (Static)"}
         </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-3 gap-2.5">
           {(
             [
-              { id: "none", label: isId ? "Standar" : "None", swatch: "linear-gradient(135deg,#232320,#111110)", desc: isId ? "Tanpa animasi" : "Static" },
-              { id: "clean-light", label: "Clean Light", swatch: "linear-gradient(135deg,#F8FAFC,#DCEAF7)", desc: isId ? "Terang lembut" : "Airy light" },
-              { id: "nature-breeze", label: "Nature Breeze", swatch: "linear-gradient(135deg,#E2EFE3,#9BC4A3)", desc: isId ? "Daun jatuh" : "Falling leaves" },
-              { id: "midnight-stars", label: "Midnight Stars", swatch: "linear-gradient(135deg,#070B18,#1E293B)", desc: isId ? "Bintang berkelip & jatuh" : "Twinkling & shooting stars" },
-              { id: "emerald-aurora", label: "Emerald Aurora", swatch: "linear-gradient(135deg,#071612,#10B981)", desc: isId ? "Gelombang aurora" : "Flowing aurora" },
-              { id: "rainy-night", label: "Rainy Night", swatch: "linear-gradient(135deg,#0A101A,#334155)", desc: isId ? "Hujan & riak kaca" : "Rain & glass ripples" },
+              { id: "none", label: isId ? "Polos Bersih" : "Clean Solid", swatch: "linear-gradient(135deg,#F4F5F7,#FFFFFF)", desc: isId ? "Minimal & tajam" : "Crisp solid" },
+              { id: "clean-light", label: "Soft Mist", swatch: "linear-gradient(135deg,#F8FAFC,#E1ECF7)", desc: isId ? "Gradasi terang" : "Soft light" },
+              { id: "nature-breeze", label: "Sage Breeze", swatch: "linear-gradient(135deg,#EEF6EE,#D7E9D9)", desc: isId ? "Hijau lembut" : "Calm sage" },
             ] as { id: AnimatedThemeId; label: string; swatch: string; desc: string }[]
           ).map((th) => {
             const active = (settings.animatedTheme || "none") === th.id;
@@ -146,14 +143,14 @@ export const AppearanceSettingsPage: React.FC = () => {
               <button
                 key={th.id}
                 type="button"
-                onClick={() => updateSettings({ animatedTheme: th.id })}
+                onClick={() => updateSettings({ animatedTheme: th.id, animatedBgPowerSaver: true })}
                 className="p-2.5 rounded-xl border text-left cursor-pointer transition-colors"
                 style={{
                   borderColor: active ? "var(--accent)" : "var(--border)",
                   backgroundColor: active ? "var(--surface-raised)" : "var(--surface)",
                 }}
               >
-                <div className="h-10 rounded-lg mb-2 border border-white/10" style={{ background: th.swatch }} />
+                <div className="h-10 rounded-lg mb-2 border" style={{ background: th.swatch, borderColor: "var(--border)" }} />
                 <p className="text-xs font-semibold truncate" style={{ color: "var(--text-primary)" }}>
                   {th.label}
                 </p>
@@ -164,36 +161,6 @@ export const AppearanceSettingsPage: React.FC = () => {
             );
           })}
         </div>
-        <button
-          type="button"
-          onClick={() => updateSettings({ animatedBgPowerSaver: !settings.animatedBgPowerSaver })}
-          className="w-full p-3.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer"
-          style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
-        >
-          <div className="text-left">
-            <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
-              {isId ? "Animasi Latar Belakang" : "Background Animation"}
-            </p>
-            <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              {settings.animatedBgPowerSaver
-                ? isId
-                  ? "Mode Hemat Daya (statis, ramah baterai)"
-                  : "Power Saver (static)"
-                : isId
-                  ? "Aktif (60fps HTML5 Canvas)"
-                  : "Active (60fps HTML5 Canvas)"}
-            </p>
-          </div>
-          <span
-            className="px-3 py-1 rounded-full text-[11px] font-bold"
-            style={{
-              backgroundColor: settings.animatedBgPowerSaver ? "var(--bg)" : "var(--accent)",
-              color: settings.animatedBgPowerSaver ? "var(--text-secondary)" : "var(--accent-ink)",
-            }}
-          >
-            {settings.animatedBgPowerSaver ? (isId ? "Hemat" : "Saver") : isId ? "Aktif" : "On"}
-          </span>
-        </button>
       </section>
 
       <section className="space-y-3">
