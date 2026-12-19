@@ -88,16 +88,18 @@
 
 /* Global Liquid Glass 27 token overrides (affects every card, input, button, chip, drawer & bar) */
 [data-material="liquid"] {
-  --surface: rgba(255, 255, 255, 0.06);
-  --surface-raised: rgba(255, 255, 255, 0.11);
+  --surface: rgba(16, 16, 18, 0.68);
+  --surface-raised: rgba(28, 28, 32, 0.76);
+  --glass-bg: rgba(16, 16, 18, 0.68);
   --border: rgba(255, 255, 255, 0.16);
 }
 
 [data-theme="warm-paper"][data-material="liquid"],
 [data-theme="light-paper"][data-material="liquid"],
 [data-theme="pure-mist"][data-material="liquid"] {
-  --surface: rgba(255, 255, 255, 0.5);
-  --surface-raised: rgba(255, 255, 255, 0.72);
+  --surface: rgba(255, 255, 255, 0.68);
+  --surface-raised: rgba(255, 255, 255, 0.82);
+  --glass-bg: rgba(255, 255, 255, 0.68);
   --border: rgba(24, 24, 22, 0.12);
 }
 
@@ -215,9 +217,10 @@ input[type="search"]::-webkit-search-decoration {
 [data-material="liquid"] .melodra-glass,
 [data-material="liquid"] .liquid-surface,
 [data-material="liquid"] [style*="var(--surface)"] {
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.25), 0 8px 32px rgba(0, 0, 0, 0.25);
+  background-color: var(--glass-bg, rgba(16, 16, 18, 0.68));
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.22), 0 12px 32px rgba(0, 0, 0, 0.32);
 }
 
 [data-theme="warm-paper"][data-material="liquid"] .melodra-glass,
@@ -229,7 +232,8 @@ input[type="search"]::-webkit-search-decoration {
 [data-theme="pure-mist"][data-material="liquid"] .melodra-glass,
 [data-theme="pure-mist"][data-material="liquid"] .liquid-surface,
 [data-theme="pure-mist"][data-material="liquid"] [style*="var(--surface)"] {
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 8px 28px rgba(0, 0, 0, 0.08);
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.68));
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.85), 0 10px 28px rgba(0, 0, 0, 0.1);
 }
 
 /* Keep solid inner buttons/track items free of redundant heavy outer shadow */

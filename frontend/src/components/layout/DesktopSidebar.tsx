@@ -74,12 +74,14 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, onTog
       initial={false}
       animate={{ width: collapsed ? 68 : 250 }}
       transition={{ type: "spring", stiffness: 350, damping: 30 }}
-      className={`hidden lg:flex fixed left-4 top-4 bottom-4 z-30 flex-col border melodra-glass ${
+      className={`hidden lg:flex fixed left-4 top-4 bottom-4 z-30 flex-col border melodra-glass liquid-surface ${
         collapsed ? "rounded-full py-4 px-2.5 items-center" : "rounded-[28px] p-4"
       }`}
       style={{
-        backgroundColor: "var(--surface)",
+        backgroundColor: "var(--glass-bg, var(--surface))",
         borderColor: "var(--border)",
+        backdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
+        WebkitBackdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
         willChange: "width",
       }}
     >

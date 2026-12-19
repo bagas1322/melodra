@@ -36,7 +36,7 @@ def _get_session() -> Any:
     return _rembg_session
 
 
-def remove_background_sync(image_data: str, max_side: int = 1080) -> str:
+def remove_background_sync(image_data: str, max_side: int = 720) -> str:
     raw_bytes = _decode_data_url(image_data)
     if not raw_bytes:
         raise ValueError("File gambar kosong.")

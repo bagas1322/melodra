@@ -96,10 +96,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Desktop persistent floating player bar */}
       {showDesktopMiniBar && currentTrack && (
         <div
-          className={`hidden lg:flex fixed bottom-4 right-4 z-30 h-20 rounded-2xl border px-5 items-center gap-6 melodra-glass transition-[left] duration-300 ${
+          className={`hidden lg:flex fixed bottom-4 right-4 z-30 h-20 rounded-2xl border px-5 items-center gap-6 melodra-glass liquid-surface transition-[left] duration-300 ${
             sidebarCollapsed ? "left-[100px]" : "left-[282px]"
           }`}
-          style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+          style={{
+            backgroundColor: "var(--glass-bg, var(--surface))",
+            borderColor: "var(--border)",
+            backdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
+            WebkitBackdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
+          }}
         >
           <div
             className="absolute top-0 left-3 right-3 h-[2px] rounded-full overflow-hidden"

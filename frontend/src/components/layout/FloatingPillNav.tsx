@@ -55,11 +55,13 @@ export const FloatingPillNav: React.FC = () => {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }}
               transition={{ type: "spring", stiffness: 400, damping: 32 }}
-              className="relative overflow-hidden h-14 rounded-2xl border pl-2 pr-2 flex items-center gap-2.5 melodra-glass"
+              className="relative overflow-hidden h-14 rounded-2xl border pl-2 pr-2 flex items-center gap-2.5 melodra-glass liquid-surface"
               style={{
-                backgroundColor: "var(--surface)",
+                backgroundColor: "var(--glass-bg, var(--surface))",
                 borderColor: "var(--border)",
-                boxShadow: "0 10px 24px rgba(0, 0, 0, 0.28)",
+                boxShadow: "0 10px 24px rgba(0, 0, 0, 0.32)",
+                backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
+                WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
               }}
             >
               <div
@@ -112,11 +114,13 @@ export const FloatingPillNav: React.FC = () => {
               exit={{ opacity: 0, scale: 0.95, y: 6 }}
               transition={{ type: "spring", stiffness: 420, damping: 34 }}
               aria-label="Navigasi utama"
-              className="w-full h-16 rounded-full border px-2 flex items-center justify-between melodra-glass"
+              className="w-full h-16 rounded-full border px-2 flex items-center justify-between melodra-glass liquid-surface"
               style={{
-                backgroundColor: "var(--surface)",
+                backgroundColor: "var(--glass-bg, var(--surface))",
                 borderColor: "var(--border)",
-                boxShadow: "0 10px 26px rgba(0, 0, 0, 0.28)",
+                boxShadow: "0 10px 26px rgba(0, 0, 0, 0.32)",
+                backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
+                WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
               }}
             >
               {NAV_ITEMS.map(({ path, labelId, labelEn, Icon }) => {
@@ -165,12 +169,14 @@ export const FloatingPillNav: React.FC = () => {
                 whileTap={{ scale: 0.92 }}
                 onClick={() => setCollapsed(false)}
                 aria-label={settings.language === "id" ? "Buka menu navigasi" : "Expand navigation menu"}
-                className="w-14 h-14 shrink-0 rounded-full border flex items-center justify-center cursor-pointer"
+                className="w-14 h-14 shrink-0 rounded-full border flex items-center justify-center cursor-pointer melodra-glass liquid-surface"
                 style={{
-                  backgroundColor: "var(--surface)",
+                  backgroundColor: "var(--glass-bg, var(--surface))",
                   borderColor: "var(--border)",
                   color: "var(--accent)",
-                  boxShadow: "0 10px 26px rgba(0, 0, 0, 0.28)",
+                  boxShadow: "0 10px 26px rgba(0, 0, 0, 0.32)",
+                  backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
+                  WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
                 }}
               >
                 <ActiveIcon size={21} />
@@ -180,11 +186,13 @@ export const FloatingPillNav: React.FC = () => {
                 initial={{ opacity: 0, x: 18, scale: 0.96 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                className="relative overflow-hidden flex-1 min-w-0 h-14 rounded-full border pl-2 pr-2 flex items-center gap-2.5 melodra-glass"
+                className="relative overflow-hidden flex-1 min-w-0 h-14 rounded-full border pl-2 pr-2 flex items-center gap-2.5 melodra-glass liquid-surface"
                 style={{
-                  backgroundColor: "var(--surface)",
+                  backgroundColor: "var(--glass-bg, var(--surface))",
                   borderColor: "var(--border)",
-                  boxShadow: "0 10px 26px rgba(0, 0, 0, 0.28)",
+                  boxShadow: "0 10px 26px rgba(0, 0, 0, 0.32)",
+                  backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
+                  WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
                 }}
               >
                 {currentTrack ? (

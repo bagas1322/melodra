@@ -178,23 +178,46 @@ export async function clearBackendCache(): Promise<number> {
   return data.cleared || 0;
 }
 
-export async function removeImageBackground(imageDataUrl: string): Promise<string> {
-  const res = await fetch(`${API_BASE}/remove-bg`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ image: imageDataUrl }),
-  });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body?.detail) detail = body.detail;
-    } catch {
-      // Ignore non-JSON error responses.
+export async function removeImageBackground(
+  imageDataUrl: string,
+  signal?: AbortSignal,
+  timeoutMs = 20000
+): Promise<string> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${API_BASE}/remove-bg`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: imageDataUrl }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const body = (await res.json()) as { detail?: string };
+        if (body?.detail) detail = body.detail;
+      } catch {
+        // Ignore non-JSON error responses.
+      }
+      throw new Error(detail);
     }
-    throw new Error(detail);
+    const data = (await res.json()) as { cutout?: string };
+    if (!data.cutout) throw new Error("Server tidak mengembalikan PNG subjek.");
+    return data.cutout;
+  } catch (err) {
+    if ((err as Error).name === "AbortError") {
+      if (signal?.aborted) {
+        throw new Error("Dibatalkan oleh pengguna.");
+      }
+      throw new Error("Waktu pemrosesan habis (20 detik).");
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
   }
-  const data = (await res.json()) as { cutout?: string };
-  if (!data.cutout) throw new Error("Server tidak mengembalikan PNG subjek.");
-  return data.cutout;
 }

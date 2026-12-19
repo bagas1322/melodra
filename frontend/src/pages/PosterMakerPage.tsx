@@ -54,6 +54,25 @@ function drawImageCover(
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+async function downscaleImageForCutout(dataUrl: string, maxSide = 720): Promise<string> {
+  const img = await loadImg(dataUrl);
+  if (!img) return dataUrl;
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return dataUrl;
+  const longest = Math.max(iw, ih);
+  const scale = longest > maxSide ? maxSide / longest : 1;
+  const tw = Math.max(1, Math.round(iw * scale));
+  const th = Math.max(1, Math.round(ih * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = tw;
+  canvas.height = th;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  ctx.drawImage(img, 0, 0, tw, th);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
 export const PosterMakerPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentTrack, queue, history, likes, settings, showToast } = useMelodra();
@@ -82,7 +101,10 @@ export const PosterMakerPage: React.FC = () => {
   const [fgPhoto, setFgPhoto] = useState("");
   const [cutoutSource, setCutoutSource] = useState("");
   const [isRemovingBg, setIsRemovingBg] = useState(false);
+  const [cutoutProgress, setCutoutProgress] = useState(0);
   const [cutoutError, setCutoutError] = useState<string | null>(null);
+  const cutoutAbortRef = useRef<AbortController | null>(null);
+  const cutoutTimerRef = useRef<number | null>(null);
   const [cardDepth, setCardDepth] = useState<"front" | "behind">("front");
   const [bgDim, setBgDim] = useState(35);
   const [bgBlur, setBgBlur] = useState(4);
@@ -149,26 +171,64 @@ export const PosterMakerPage: React.FC = () => {
 
   const activeCard = cards[activeCardIdx];
 
+  const stopCutoutProgress = () => {
+    if (cutoutTimerRef.current !== null) {
+      window.clearInterval(cutoutTimerRef.current);
+      cutoutTimerRef.current = null;
+    }
+  };
+
+  const cancelAutoCutout = () => {
+    cutoutAbortRef.current?.abort();
+    cutoutAbortRef.current = null;
+    stopCutoutProgress();
+    setIsRemovingBg(false);
+    setCutoutProgress(0);
+    setCutoutError(isId ? "Dibatalkan. Kamu bisa upload PNG manual." : "Cancelled. You can upload a PNG manually.");
+  };
+
   const runAutoCutout = async (sourcePhoto: string) => {
     if (!sourcePhoto || isRemovingBg) return;
     if (fgPhoto && cutoutSource === sourcePhoto) return;
+
+    cutoutAbortRef.current?.abort();
+    const controller = new AbortController();
+    cutoutAbortRef.current = controller;
+
     setIsRemovingBg(true);
     setCutoutError(null);
+    setCutoutProgress(12);
+    stopCutoutProgress();
+    cutoutTimerRef.current = window.setInterval(() => {
+      setCutoutProgress((p) => (p >= 92 ? 92 : p + (p < 55 ? 8 : 3)));
+    }, 380);
+
     try {
-      const cutout = await removeImageBackground(sourcePhoto);
+      const optimized = await downscaleImageForCutout(sourcePhoto, 720);
+      if (controller.signal.aborted) return;
+      setCutoutProgress((p) => Math.max(p, 28));
+      const cutout = await removeImageBackground(optimized, controller.signal, 20000);
+      if (controller.signal.aborted) return;
+      setCutoutProgress(100);
       setFgPhoto(cutout);
       setCutoutSource(sourcePhoto);
       showToast(isId ? "Subjek foto berhasil dipisahkan" : "Subject separated automatically");
     } catch (err) {
+      if (controller.signal.aborted) return;
       const msg = err instanceof Error ? err.message : String(err);
       setCutoutError(msg);
       showToast(
         isId
-          ? "Gagal memisahkan otomatis. Kamu bisa upload PNG manual."
-          : "Auto cutout unavailable. You can upload a PNG manually."
+          ? "Pemisahan otomatis gagal/lambat. Bisa upload PNG manual."
+          : "Auto cutout failed or timed out. Upload a PNG manually."
       );
     } finally {
-      setIsRemovingBg(false);
+      stopCutoutProgress();
+      if (cutoutAbortRef.current === controller) {
+        cutoutAbortRef.current = null;
+        setIsRemovingBg(false);
+        setCutoutProgress(0);
+      }
     }
   };
 
@@ -529,19 +589,39 @@ export const PosterMakerPage: React.FC = () => {
 
               {isRemovingBg && (
                 <div
-                  className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                  style={{ zIndex: 45, backgroundColor: "rgba(0,0,0,0.35)", backdropFilter: "blur(4px)" }}
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-4"
+                  style={{ zIndex: 45, backgroundColor: "rgba(0,0,0,0.48)", backdropFilter: "blur(6px)" }}
                 >
                   <div
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-semibold"
+                    className="w-full max-w-[230px] rounded-2xl border p-3.5 space-y-2.5 text-center"
                     style={{
-                      backgroundColor: "var(--surface)",
+                      backgroundColor: "var(--glass-bg, var(--surface))",
                       borderColor: "var(--border)",
                       color: "var(--text-primary)",
                     }}
                   >
-                    <Loader2 size={14} className="animate-spin" style={{ color: "var(--accent)" }} />
-                    <span>{isId ? "Memisahkan subjek foto..." : "Separating subject..."}</span>
+                    <div className="inline-flex items-center justify-center gap-2 text-xs font-semibold">
+                      <Loader2 size={14} className="animate-spin" style={{ color: "var(--accent)" }} />
+                      <span>
+                        {isId
+                          ? `Memisahkan subjek... ${cutoutProgress}%`
+                          : `Separating subject... ${cutoutProgress}%`}
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--border)" }}>
+                      <div
+                        className="h-full transition-all duration-300"
+                        style={{ width: `${cutoutProgress}%`, backgroundColor: "var(--accent)" }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={cancelAutoCutout}
+                      className="px-3 min-h-[30px] rounded-full border text-[11px] font-semibold cursor-pointer"
+                      style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
+                    >
+                      {isId ? "Batal / Upload PNG" : "Cancel / Upload PNG"}
+                    </button>
                   </div>
                 </div>
               )}

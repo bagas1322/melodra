@@ -93,11 +93,13 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
             transition={{ type: "spring", stiffness: 460, damping: 30 }}
             style={{
               transformOrigin: "bottom right",
-              backgroundColor: "var(--surface)",
+              backgroundColor: "var(--glass-bg, var(--surface))",
               borderColor: "var(--border)",
-              boxShadow: "0 18px 40px rgba(0, 0, 0, 0.42)",
+              boxShadow: "0 18px 40px rgba(0, 0, 0, 0.45)",
+              backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
+              WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
             }}
-            className="absolute right-0 bottom-12 z-[56] w-72 max-w-[82vw] rounded-2xl border p-2 overflow-hidden melodra-glass"
+            className="absolute right-0 bottom-12 z-[56] w-72 max-w-[82vw] rounded-2xl border p-2 overflow-hidden melodra-glass liquid-surface"
             role="menu"
             aria-label={isId ? "Menu lagu" : "Track options"}
           >
