@@ -8,7 +8,11 @@ import { SettingsLayout } from "./SettingsLayout";
 export const AppearanceSettingsPage: React.FC = () => {
   const { settings, updateSettings } = useMelodra();
   const isId = settings.language === "id";
-  const isLight = settings.theme === "warm-paper" || settings.theme === "pure-mist";
+  const isLight =
+    settings.theme === "warm-paper" ||
+    settings.theme === "pure-mist" ||
+    settings.theme === "matcha-paper" ||
+    settings.theme === "blush-stone";
 
   return (
     <SettingsLayout

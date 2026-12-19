@@ -1,4 +1,4 @@
-import { AccentId, AppSettings, CardThemeId, ShareRatio, ThemeMode, UserProfile } from "../types/music";
+import { AccentId, AppLanguage, AppSettings, CardThemeId, FontChoice, ShareRatio, ThemeMode, UserProfile } from "../types/music";
 
 export interface GenreItem {
   slug: string;
@@ -19,9 +19,13 @@ export const GENRES: GenreItem[] = [
 
 export const ACCENT_OPTIONS: { id: AccentId; name: string; hex: string }[] = [
   { id: "vermilion", name: "Muted Vermilion", hex: "#C84B31" },
+  { id: "terracotta", name: "Clay Terracotta", hex: "#B85C47" },
   { id: "sage", name: "Forest Sage", hex: "#4A6B5D" },
+  { id: "olive", name: "Olive Moss", hex: "#5C6F4D" },
   { id: "cobalt", name: "Slate Cobalt", hex: "#3B5B7E" },
+  { id: "teal", name: "Steel Teal", hex: "#3A6B72" },
   { id: "rose", name: "Clay Rose", hex: "#A45A68" },
+  { id: "lavender", name: "Dusty Lavender", hex: "#6C6382" },
   { id: "amber", name: "Warm Amber", hex: "#C47F2B" },
   { id: "mono", name: "Monochrome Ink", hex: "#F2EFE9" },
 ];
@@ -36,8 +40,46 @@ export const THEME_OPTIONS: {
 }[] = [
   { id: "obsidian-soft", label: "Obsidian Soft", bg: "#111110", surface: "#191917", border: "#2A2A27", ink: "#F2EFE9" },
   { id: "matte-charcoal", label: "Matte Charcoal", bg: "#141517", surface: "#1C1E21", border: "#2C2F33", ink: "#F0F2F5" },
+  { id: "nordic-slate", label: "Nordic Slate", bg: "#12171D", surface: "#19212A", border: "#27323E", ink: "#EDF2F7" },
+  { id: "espresso-cream", label: "Espresso Cream", bg: "#191412", surface: "#231C19", border: "#342A25", ink: "#F3ECE6" },
   { id: "warm-paper", label: "Warm Paper", bg: "#F5F2EB", surface: "#FFFFFF", border: "#E4DFD4", ink: "#181816" },
   { id: "pure-mist", label: "Pure Mist", bg: "#F4F5F7", surface: "#FFFFFF", border: "#E2E5E9", ink: "#17181A" },
+  { id: "matcha-paper", label: "Matcha Paper", bg: "#F1F4EF", surface: "#FBFCFA", border: "#DCE2D8", ink: "#1D241C" },
+  { id: "blush-stone", label: "Blush Stone", bg: "#F6F1F0", surface: "#FCFAF9", border: "#E5DCDA", ink: "#241D1D" },
+];
+
+export const LANGUAGE_OPTIONS: {
+  id: AppLanguage;
+  native: string;
+  english: string;
+  region: string;
+}[] = [
+  { id: "id", native: "Bahasa Indonesia", english: "Indonesian", region: "ID" },
+  { id: "en", native: "English", english: "English (US/UK)", region: "EN" },
+  { id: "ja", native: "日本語", english: "Japanese", region: "JP" },
+  { id: "ko", native: "한국어", english: "Korean", region: "KR" },
+  { id: "es", native: "Español", english: "Spanish", region: "ES" },
+  { id: "fr", native: "Français", english: "French", region: "FR" },
+  { id: "de", native: "Deutsch", english: "German", region: "DE" },
+  { id: "pt", native: "Português", english: "Portuguese", region: "PT" },
+  { id: "ar", native: "العربية", english: "Arabic", region: "AR" },
+  { id: "zh", native: "中文", english: "Chinese", region: "ZH" },
+];
+
+export const FONT_OPTIONS: {
+  id: FontChoice;
+  label: string;
+  sample: string;
+  family: string;
+  tag: string;
+}[] = [
+  { id: "sans", label: "Clean Sans", sample: "DM Sans", family: '"DM Sans", sans-serif', tag: "Modern" },
+  { id: "space", label: "Geometric Grotesk", sample: "Space Grotesk", family: '"Space Grotesk", sans-serif', tag: "Tech" },
+  { id: "condensed", label: "Tall Condensed", sample: "Barlow Condensed", family: '"Barlow Condensed", sans-serif', tag: "Poster" },
+  { id: "serif", label: "Editorial Serif", sample: "Newsreader", family: '"Newsreader", Georgia, serif', tag: "Classic" },
+  { id: "instrument", label: "Atelier Serif", sample: "Instrument Serif", family: '"Instrument Serif", Georgia, serif', tag: "Editorial" },
+  { id: "fraunces", label: "Soft Display", sample: "Fraunces", family: '"Fraunces", Georgia, serif', tag: "Warm" },
+  { id: "mono", label: "Studio Mono", sample: "IBM Plex Mono", family: '"IBM Plex Mono", monospace', tag: "Minimal" },
 ];
 
 export const BANNER_COLOR_OPTIONS = [

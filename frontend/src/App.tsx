@@ -24,6 +24,7 @@ import { AuthCallbackPage } from "./pages/AuthCallbackPage";
 import { SettingsIndexPage } from "./pages/settings/SettingsIndexPage";
 import { ProfileSettingsPage } from "./pages/settings/ProfileSettingsPage";
 import { AppearanceSettingsPage } from "./pages/settings/AppearanceSettingsPage";
+import { LanguageSettingsPage } from "./pages/settings/LanguageSettingsPage";
 import { TypographySettingsPage } from "./pages/settings/TypographySettingsPage";
 import { PlaybackSettingsPage } from "./pages/settings/PlaybackSettingsPage";
 import { SharingSettingsPage } from "./pages/settings/SharingSettingsPage";
@@ -55,6 +56,7 @@ const AnimatedRoutes: React.FC = () => {
         <Route path="/settings" element={<SettingsIndexPage />} />
         <Route path="/settings/profile" element={<ProfileSettingsPage />} />
         <Route path="/settings/appearance" element={<AppearanceSettingsPage />} />
+        <Route path="/settings/language" element={<LanguageSettingsPage />} />
         <Route path="/settings/typography" element={<TypographySettingsPage />} />
         <Route path="/settings/playback" element={<PlaybackSettingsPage />} />
         <Route path="/settings/sharing" element={<SharingSettingsPage />} />

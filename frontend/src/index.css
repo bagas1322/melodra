@@ -53,13 +53,63 @@
   --accent-ink: #f8f6f2;
 }
 
+[data-theme="nordic-slate"] {
+  --bg: #12171d;
+  --surface: #19212a;
+  --surface-raised: #222c37;
+  --border: #27323e;
+  --text-primary: #edf2f7;
+  --text-secondary: #8ea0b2;
+  --accent-ink: #f8f6f2;
+}
+
+[data-theme="espresso-cream"] {
+  --bg: #191412;
+  --surface: #231c19;
+  --surface-raised: #2d2521;
+  --border: #342a25;
+  --text-primary: #f3ece6;
+  --text-secondary: #a5948a;
+  --accent-ink: #f8f6f2;
+}
+
+[data-theme="matcha-paper"] {
+  --bg: #f1f4ef;
+  --surface: #fbfcfa;
+  --surface-raised: #e6ebe3;
+  --border: #dce2d8;
+  --text-primary: #1d241c;
+  --text-secondary: #5d6a5b;
+  --accent-ink: #f8f6f2;
+}
+
+[data-theme="blush-stone"] {
+  --bg: #f6f1f0;
+  --surface: #fcfaf9;
+  --surface-raised: #ece3e1;
+  --border: #e5dcda;
+  --text-primary: #241d1d;
+  --text-secondary: #756363;
+  --accent-ink: #f8f6f2;
+}
+
 [data-accent="vermilion"] {
   --accent: #c84b31;
   --accent-ink: #f8f6f2;
 }
 
+[data-accent="terracotta"] {
+  --accent: #b85c47;
+  --accent-ink: #f8f6f2;
+}
+
 [data-accent="sage"] {
   --accent: #4a6b5d;
+  --accent-ink: #f8f6f2;
+}
+
+[data-accent="olive"] {
+  --accent: #5c6f4d;
   --accent-ink: #f8f6f2;
 }
 
@@ -69,8 +119,18 @@
   --accent-ink: #f8f6f2;
 }
 
+[data-accent="teal"] {
+  --accent: #3a6b72;
+  --accent-ink: #f8f6f2;
+}
+
 [data-accent="rose"] {
   --accent: #a45a68;
+  --accent-ink: #f8f6f2;
+}
+
+[data-accent="lavender"] {
+  --accent: #6c6382;
   --accent-ink: #f8f6f2;
 }
 
@@ -109,7 +169,9 @@
 
 :root[data-theme="warm-paper"][data-material="liquid"],
 :root[data-theme="light-paper"][data-material="liquid"],
-:root[data-theme="pure-mist"][data-material="liquid"] {
+:root[data-theme="pure-mist"][data-material="liquid"],
+:root[data-theme="matcha-paper"][data-material="liquid"],
+:root[data-theme="blush-stone"][data-material="liquid"] {
   --surface: rgba(255, 255, 255, 0.74);
   --surface-raised: rgba(255, 255, 255, 0.9);
   --glass-bg: rgba(255, 255, 255, 0.62);
@@ -172,6 +234,11 @@
   --font-display: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+[data-font="space"] {
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Space Grotesk", "DM Sans", sans-serif;
+}
+
 [data-font="condensed"] {
   --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Barlow Condensed", "DM Sans", sans-serif;
@@ -180,6 +247,21 @@
 [data-font="serif"] {
   --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "Newsreader", Georgia, serif;
+}
+
+[data-font="instrument"] {
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+}
+
+[data-font="fraunces"] {
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+}
+
+[data-font="mono"] {
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "IBM Plex Mono", monospace;
 }
 
 [data-scale="sm"] {

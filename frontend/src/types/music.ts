@@ -75,12 +75,37 @@ export interface PlayHistoryEntry {
   secondsListened: number;
 }
 
-export type ThemeMode = "obsidian-soft" | "matte-charcoal" | "warm-paper" | "pure-mist";
+export type ThemeMode =
+  | "obsidian-soft"
+  | "matte-charcoal"
+  | "nordic-slate"
+  | "espresso-cream"
+  | "warm-paper"
+  | "pure-mist"
+  | "matcha-paper"
+  | "blush-stone";
 export type MaterialStyle = "solid" | "liquid";
-export type AccentId = "vermilion" | "sage" | "cobalt" | "rose" | "amber" | "mono";
-export type FontChoice = "sans" | "condensed" | "serif";
+export type AccentId =
+  | "vermilion"
+  | "terracotta"
+  | "sage"
+  | "olive"
+  | "cobalt"
+  | "teal"
+  | "rose"
+  | "lavender"
+  | "amber"
+  | "mono";
+export type FontChoice =
+  | "sans"
+  | "space"
+  | "condensed"
+  | "serif"
+  | "instrument"
+  | "fraunces"
+  | "mono";
 export type TextScale = "sm" | "md" | "lg";
-export type AppLanguage = "id" | "en";
+export type AppLanguage = "id" | "en" | "ja" | "ko" | "es" | "fr" | "de" | "pt" | "ar" | "zh";
 export type StreamQuality = "atmos" | "hi_res" | "cd" | "standard" | "youtube" | "data_saver";
 export type DefaultMediaView = "cover" | "lyrics";
 export type DesktopPlayerLayout = "centered" | "split" | "vinyl";

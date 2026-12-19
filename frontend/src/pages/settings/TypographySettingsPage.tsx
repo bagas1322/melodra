@@ -1,71 +1,62 @@
 import React from "react";
+import { Check } from "lucide-react";
+import { FONT_OPTIONS } from "../../data/constants";
 import { useMelodra } from "../../store/useMelodraStore";
-import { AppLanguage, FontChoice, TextScale } from "../../types/music";
+import { TextScale } from "../../types/music";
 import { SettingsLayout } from "./SettingsLayout";
 
 export const TypographySettingsPage: React.FC = () => {
   const { settings, updateSettings } = useMelodra();
   const isId = settings.language === "id";
 
-  const btnStyle = (active: boolean) => ({
-    borderColor: active ? "var(--accent)" : "var(--border)",
-    backgroundColor: active ? "var(--surface-raised)" : "var(--surface)",
-    color: "var(--text-primary)",
-  });
-
   return (
-    <SettingsLayout title={isId ? "Bahasa & Tipografi" : "Language & Typography"}>
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Bahasa Aplikasi" : "App Language"}
-        </h2>
-        <div className="grid grid-cols-2 gap-3">
-          {(
-            [
-              { id: "id", label: "Bahasa Indonesia" },
-              { id: "en", label: "English" },
-            ] as { id: AppLanguage; label: string }[]
-          ).map((lang) => (
-            <button
-              key={lang.id}
-              type="button"
-              onClick={() => updateSettings({ language: lang.id })}
-              className="min-h-[48px] px-4 rounded-xl border text-sm font-medium cursor-pointer"
-              style={btnStyle(settings.language === lang.id)}
-            >
-              {lang.label}
-            </button>
-          ))}
-        </div>
-      </section>
-
+    <SettingsLayout
+      title={isId ? "Tipografi" : "Typography"}
+      subtitle={
+        isId
+          ? "Atur karakter font judul dan kenyamanan ukuran teks."
+          : "Customize display fonts and comfortable reading scale."
+      }
+    >
       <section className="space-y-3">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
           {isId ? "Pilihan Font Judul" : "Display Font"}
         </h2>
         <div className="space-y-2.5">
-          {(
-            [
-              { id: "sans", label: "Clean Sans", sample: "DM Sans", family: '"DM Sans", sans-serif' },
-              { id: "condensed", label: "Tall Condensed", sample: "Barlow Condensed", family: '"Barlow Condensed", sans-serif' },
-              { id: "serif", label: "Editorial Serif", sample: "Newsreader", family: '"Newsreader", Georgia, serif' },
-            ] as { id: FontChoice; label: string; sample: string; family: string }[]
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => updateSettings({ font: f.id })}
-              className="w-full p-4 rounded-xl border text-left cursor-pointer"
-              style={btnStyle(settings.font === f.id)}
-            >
-              <p className="text-xs mb-1" style={{ color: "var(--text-secondary)" }}>
-                {f.label} ({f.sample})
-              </p>
-              <p className="text-2xl font-bold" style={{ fontFamily: f.family }}>
-                Melodra Music Player
-              </p>
-            </button>
-          ))}
+          {FONT_OPTIONS.map((f) => {
+            const active = settings.font === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => updateSettings({ font: f.id })}
+                className="w-full p-4 rounded-2xl border text-left cursor-pointer transition-colors"
+                style={{
+                  borderColor: active ? "var(--accent)" : "var(--border)",
+                  backgroundColor: active ? "var(--surface-raised)" : "var(--surface)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-medium truncate" style={{ color: "var(--text-secondary)" }}>
+                      {f.label} · {f.sample}
+                    </span>
+                    <span
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0"
+                      style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-secondary)" }}
+                    >
+                      {f.tag}
+                    </span>
+                  </div>
+                  {active && <Check size={16} style={{ color: "var(--accent)" }} className="shrink-0" />}
+                </div>
+                <p className="text-2xl font-bold truncate" style={{ fontFamily: f.family }}>
+                  Melodra Sound Studio
+                </p>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -76,21 +67,37 @@ export const TypographySettingsPage: React.FC = () => {
         <div className="grid grid-cols-3 gap-3">
           {(
             [
-              { id: "sm", label: isId ? "Kecil" : "Small" },
-              { id: "md", label: isId ? "Normal" : "Medium" },
-              { id: "lg", label: isId ? "Besar" : "Large" },
-            ] as { id: TextScale; label: string }[]
-          ).map((sc) => (
-            <button
-              key={sc.id}
-              type="button"
-              onClick={() => updateSettings({ textScale: sc.id })}
-              className="min-h-[48px] px-4 rounded-xl border text-sm font-medium cursor-pointer"
-              style={btnStyle(settings.textScale === sc.id)}
-            >
-              {sc.label}
-            </button>
-          ))}
+              { id: "sm", label: isId ? "Kecil" : "Small", sample: "Aa" },
+              { id: "md", label: isId ? "Normal" : "Medium", sample: "Aa" },
+              { id: "lg", label: isId ? "Besar" : "Large", sample: "Aa" },
+            ] as { id: TextScale; label: string; sample: string }[]
+          ).map((sc) => {
+            const active = settings.textScale === sc.id;
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => updateSettings({ textScale: sc.id })}
+                className="p-3.5 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-colors"
+                style={{
+                  borderColor: active ? "var(--accent)" : "var(--border)",
+                  backgroundColor: active ? "var(--surface-raised)" : "var(--surface)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <span
+                  className={
+                    sc.id === "sm" ? "text-base font-bold" : sc.id === "lg" ? "text-2xl font-bold" : "text-xl font-bold"
+                  }
+                >
+                  {sc.sample}
+                </span>
+                <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                  {sc.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
     </SettingsLayout>
