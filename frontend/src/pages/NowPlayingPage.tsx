@@ -1415,13 +1415,7 @@ export const NowPlayingPage: React.FC = () => {
         onClose={() => setStylePickerOpen(false)}
         value={mobileStyle}
         onSelect={(nextStyle) => updateSettings({ mobilePlayerStyle: nextStyle })}
-        concept={settings.styleConcept || "minimal"}
-        onSelectConcept={(nextConcept) =>
-          updateSettings({
-            styleConcept: nextConcept,
-            ...(nextConcept === "glass-cover" ? { materialStyle: "liquid" } : {}),
-          })
-        }
+        track={currentTrack}
         isId={isId}
       />
     </>
