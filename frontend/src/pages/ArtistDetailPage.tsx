@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, Play } from "lucide-react";
+import { ChevronLeft, Heart, Play } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArtistDetail, fetchArtistDetail } from "../services/api";
 import { useMelodra } from "../store/useMelodraStore";
@@ -10,7 +10,7 @@ import { TrackRow } from "../components/common/TrackRow";
 export const ArtistDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { playTrack, settings } = useMelodra();
+  const { playTrack, isArtistSaved, toggleSaveArtist, settings } = useMelodra();
   const isId = settings.language === "id";
 
   const [detail, setDetail] = useState<ArtistDetail | null>(null);
@@ -78,21 +78,51 @@ export const ArtistDetailPage: React.FC = () => {
                 </p>
               )}
             </div>
-            {detail.topTracks.length > 0 && (
+            <div className="flex items-center justify-center gap-2.5">
+              {detail.topTracks.length > 0 && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => {
+                    void playTrack(detail.topTracks[0], detail.topTracks);
+                    navigate("/now-playing");
+                  }}
+                  className="inline-flex items-center gap-2 px-5 min-h-[42px] rounded-full text-sm font-semibold cursor-pointer"
+                  style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                >
+                  <Play size={16} fill="currentColor" />
+                  <span>{isId ? "Putar Populer" : "Play Top Tracks"}</span>
+                </motion.button>
+              )}
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => {
-                  void playTrack(detail.topTracks[0], detail.topTracks);
-                  navigate("/now-playing");
+                whileTap={{ scale: 0.9 }}
+                onClick={() =>
+                  toggleSaveArtist({
+                    id: detail.id,
+                    name: detail.name,
+                    cover: detail.picture,
+                  })
+                }
+                aria-label={
+                  isArtistSaved(detail.id)
+                    ? isId
+                      ? "Hapus artis dari Pustaka"
+                      : "Remove artist from Library"
+                    : isId
+                      ? "Simpan artis ke Pustaka"
+                      : "Save artist to Library"
+                }
+                className="w-[42px] h-[42px] rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+                style={{
+                  borderColor: isArtistSaved(detail.id) ? "var(--accent)" : "var(--border)",
+                  backgroundColor: "var(--surface)",
+                  color: isArtistSaved(detail.id) ? "var(--accent)" : "var(--text-primary)",
                 }}
-                className="inline-flex items-center gap-2 px-5 min-h-[42px] rounded-full text-sm font-semibold cursor-pointer"
-                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
               >
-                <Play size={16} fill="currentColor" />
-                <span>{isId ? "Putar Populer" : "Play Top Tracks"}</span>
+                <Heart size={18} fill={isArtistSaved(detail.id) ? "currentColor" : "none"} />
               </motion.button>
-            )}
+            </div>
           </header>
 
           {detail.topTracks.length > 0 && (

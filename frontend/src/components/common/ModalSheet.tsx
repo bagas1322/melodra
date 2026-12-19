@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { CloseIcon } from "./Icons";
 
@@ -19,11 +20,13 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({ open, onClose, title, ch
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label={title}
@@ -41,8 +44,12 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({ open, onClose, title, ch
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 24, opacity: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="relative w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border p-5 max-h-[82dvh] overflow-y-auto melodra-glass"
-            style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+            className="relative z-10 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border p-5 max-h-[85dvh] overflow-y-auto melodra-glass liquid-surface"
+            style={{
+              backgroundColor: "var(--glass-bg, var(--surface))",
+              borderColor: "var(--border)",
+              paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))",
+            }}
           >
             <div className="flex items-center justify-between gap-3 mb-4">
               <h2 className="text-lg font-semibold" style={{ color: "var(--text-primary)" }}>
@@ -62,6 +69,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({ open, onClose, title, ch
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

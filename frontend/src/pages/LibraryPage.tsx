@@ -9,7 +9,7 @@ type FilterTab = "all" | "playlists" | "likes" | "artists" | "albums";
 
 export const LibraryPage: React.FC = () => {
   const navigate = useNavigate();
-  const { likes, playlists, createPlaylist, settings } = useMelodra();
+  const { likes, savedAlbums: explicitAlbums, savedArtists: explicitArtists, playlists, createPlaylist, settings } = useMelodra();
   const isId = settings.language === "id";
 
   const [tab, setTab] = useState<FilterTab>("all");
@@ -25,8 +25,12 @@ export const LibraryPage: React.FC = () => {
 
   const savedArtists = useMemo(() => {
     const map = new Map<string, { id: string; name: string; cover: string; count: number }>();
+    explicitArtists.forEach((a) => {
+      const key = (a.id || a.name).toLowerCase();
+      map.set(key, { id: a.id, name: a.name, cover: a.cover, count: 0 });
+    });
     explicitTracks.forEach((t) => {
-      const key = t.artist.toLowerCase();
+      const key = (t.artistId || t.artist).toLowerCase();
       const existing = map.get(key);
       if (existing) existing.count += 1;
       else
@@ -38,13 +42,18 @@ export const LibraryPage: React.FC = () => {
         });
     });
     return Array.from(map.values());
-  }, [explicitTracks]);
+  }, [explicitArtists, explicitTracks]);
 
   const savedAlbums = useMemo(() => {
     const map = new Map<string, { id: string; album: string; artist: string; cover: string }>();
+    explicitAlbums.forEach((a) => {
+      const key = (a.id || a.album).toLowerCase();
+      map.set(key, { id: a.id, album: a.album, artist: a.artist, cover: a.cover });
+    });
     explicitTracks.forEach((t) => {
-      if (t.album && !map.has(t.album.toLowerCase())) {
-        map.set(t.album.toLowerCase(), {
+      const key = (t.albumId || t.album).toLowerCase();
+      if (t.album && !map.has(key)) {
+        map.set(key, {
           id: t.albumId || "",
           album: t.album,
           artist: t.artist,
@@ -53,7 +62,7 @@ export const LibraryPage: React.FC = () => {
       }
     });
     return Array.from(map.values());
-  }, [explicitTracks]);
+  }, [explicitAlbums, explicitTracks]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();

@@ -6,10 +6,25 @@ const KEYS = {
   profile: "melodra_profile_v1",
   auth: "melodra_auth_v1",
   likes: "melodra_likes_v1",
+  savedAlbums: "melodra_saved_albums_v1",
+  savedArtists: "melodra_saved_artists_v1",
   playlists: "melodra_playlists_v1",
   history: "melodra_history_v1",
   searchHistory: "melodra_search_history_v1",
 } as const;
+
+export interface SavedAlbumItem {
+  id: string;
+  album: string;
+  artist: string;
+  cover: string;
+}
+
+export interface SavedArtistItem {
+  id: string;
+  name: string;
+  cover: string;
+}
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -57,6 +72,18 @@ export const storage = {
 
   getLikes(): Track[] {
     return readJson<Track[]>(KEYS.likes, []);
+  },
+  getSavedAlbums(): SavedAlbumItem[] {
+    return readJson<SavedAlbumItem[]>(KEYS.savedAlbums, []);
+  },
+  setSavedAlbums(albums: SavedAlbumItem[]): void {
+    writeJson(KEYS.savedAlbums, albums);
+  },
+  getSavedArtists(): SavedArtistItem[] {
+    return readJson<SavedArtistItem[]>(KEYS.savedArtists, []);
+  },
+  setSavedArtists(artists: SavedArtistItem[]): void {
+    writeJson(KEYS.savedArtists, artists);
   },
   setLikes(tracks: Track[]): void {
     writeJson(KEYS.likes, tracks);

@@ -9,7 +9,7 @@ import {
 import { audioEngine } from "../services/audioEngine";
 import { prefetchAudioSource, resolveAudioSource } from "../services/audioResolver";
 import { youtubeIframeEngine } from "../services/youtubeIframeEngine";
-import { storage } from "../services/storage";
+import { SavedAlbumItem, SavedArtistItem, storage } from "../services/storage";
 import {
   AppSettings,
   AuthProvider,
@@ -41,6 +41,8 @@ interface MelodraContextValue {
 
   // Library & persistence
   likes: Track[];
+  savedAlbums: SavedAlbumItem[];
+  savedArtists: SavedArtistItem[];
   playlists: Playlist[];
   history: PlayHistoryEntry[];
   searchHistory: string[];
@@ -70,6 +72,10 @@ interface MelodraContextValue {
   // Library actions
   isLiked: (trackId: string) => boolean;
   toggleLike: (track: Track) => void;
+  isAlbumSaved: (albumId: string) => boolean;
+  toggleSaveAlbum: (album: SavedAlbumItem) => void;
+  isArtistSaved: (artistId: string) => boolean;
+  toggleSaveArtist: (artist: SavedArtistItem) => void;
   createPlaylist: (name: string, description?: string) => Playlist;
   savePublicPlaylist: (playlist: {
     id: string;
@@ -113,6 +119,8 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [profile, setProfile] = useState<UserProfile>(() => storage.getProfile());
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => storage.getAuth());
   const [likes, setLikes] = useState<Track[]>(() => storage.getLikes());
+  const [savedAlbums, setSavedAlbums] = useState<SavedAlbumItem[]>(() => storage.getSavedAlbums());
+  const [savedArtists, setSavedArtists] = useState<SavedArtistItem[]>(() => storage.getSavedArtists());
   const [playlists, setPlaylists] = useState<Playlist[]>(() => storage.getPlaylists());
   const [history, setHistory] = useState<PlayHistoryEntry[]>(() => storage.getHistory());
   const [searchHistory, setSearchHistory] = useState<string[]>(() => storage.getSearchHistory());
@@ -171,6 +179,8 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => storage.setProfile(profile), [profile]);
   useEffect(() => storage.setAuth(authSession), [authSession]);
   useEffect(() => storage.setLikes(likes), [likes]);
+  useEffect(() => storage.setSavedAlbums(savedAlbums), [savedAlbums]);
+  useEffect(() => storage.setSavedArtists(savedArtists), [savedArtists]);
   useEffect(() => storage.setPlaylists(playlists), [playlists]);
   useEffect(() => storage.setHistory(history), [history]);
   useEffect(() => storage.setSearchHistory(searchHistory), [searchHistory]);
@@ -828,6 +838,54 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [settings.language, showToast]
   );
 
+  const isAlbumSaved = useCallback(
+    (albumId: string) => savedAlbums.some((a) => a.id === albumId),
+    [savedAlbums]
+  );
+
+  const toggleSaveAlbum = useCallback(
+    (album: SavedAlbumItem) => {
+      setSavedAlbums((prev) => {
+        const exists = prev.some((a) => a.id === album.id);
+        showToast(
+          exists
+            ? settings.language === "id"
+              ? "Album dihapus dari Pustaka"
+              : "Album removed from Library"
+            : settings.language === "id"
+              ? "Album disimpan ke Pustaka"
+              : "Album saved to Library"
+        );
+        return exists ? prev.filter((a) => a.id !== album.id) : [album, ...prev];
+      });
+    },
+    [settings.language, showToast]
+  );
+
+  const isArtistSaved = useCallback(
+    (artistId: string) => savedArtists.some((a) => a.id === artistId),
+    [savedArtists]
+  );
+
+  const toggleSaveArtist = useCallback(
+    (artist: SavedArtistItem) => {
+      setSavedArtists((prev) => {
+        const exists = prev.some((a) => a.id === artist.id);
+        showToast(
+          exists
+            ? settings.language === "id"
+              ? "Artis dihapus dari Pustaka"
+              : "Artist removed from Library"
+            : settings.language === "id"
+              ? "Artis disimpan ke Pustaka"
+              : "Artist saved to Library"
+        );
+        return exists ? prev.filter((a) => a.id !== artist.id) : [artist, ...prev];
+      });
+    },
+    [settings.language, showToast]
+  );
+
   const deletePlaylist = useCallback(
     (id: string) => {
       setPlaylists((prev) => prev.filter((p) => p.id !== id));
@@ -947,6 +1005,8 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isLoadingLyrics,
       sleepTimer,
       likes,
+      savedAlbums,
+      savedArtists,
       playlists,
       history,
       searchHistory,
@@ -970,6 +1030,10 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setSleepTimer,
       isLiked,
       toggleLike,
+      isAlbumSaved,
+      toggleSaveAlbum,
+      isArtistSaved,
+      toggleSaveArtist,
       createPlaylist,
       savePublicPlaylist,
       duplicatePlaylist,
@@ -1003,11 +1067,15 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       duplicatePlaylist,
       duration,
       history,
+      isAlbumSaved,
+      isArtistSaved,
       isLiked,
       isLoadingLyrics,
       isLoadingStream,
       isPlaying,
       likes,
+      savedAlbums,
+      savedArtists,
       lyrics,
       moveQueueItem,
       playNext,
@@ -1037,6 +1105,8 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       streamError,
       toast,
       toggleLike,
+      toggleSaveAlbum,
+      toggleSaveArtist,
       togglePlay,
       toggleShuffle,
       updatePlaylist,

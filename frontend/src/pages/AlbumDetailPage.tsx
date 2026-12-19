@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, Play, Shuffle } from "lucide-react";
+import { ChevronLeft, Heart, Play, Shuffle } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { AlbumDetail, fetchAlbumDetail } from "../services/api";
 import { useMelodra } from "../store/useMelodraStore";
@@ -10,7 +10,7 @@ import { TrackRow } from "../components/common/TrackRow";
 export const AlbumDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { playTrack, settings } = useMelodra();
+  const { playTrack, isAlbumSaved, toggleSaveAlbum, settings } = useMelodra();
   const isId = settings.language === "id";
 
   const [detail, setDetail] = useState<AlbumDetail | null>(null);
@@ -108,6 +108,35 @@ export const AlbumDetailPage: React.FC = () => {
                 >
                   <Shuffle size={15} />
                   <span>Shuffle</span>
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() =>
+                    toggleSaveAlbum({
+                      id: detail.id,
+                      album: detail.title,
+                      artist: detail.artist,
+                      cover: detail.cover,
+                    })
+                  }
+                  aria-label={
+                    isAlbumSaved(detail.id)
+                      ? isId
+                        ? "Hapus album dari Pustaka"
+                        : "Remove album from Library"
+                      : isId
+                        ? "Simpan album ke Pustaka"
+                        : "Save album to Library"
+                  }
+                  className="w-[42px] h-[42px] rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+                  style={{
+                    borderColor: isAlbumSaved(detail.id) ? "var(--accent)" : "var(--border)",
+                    backgroundColor: "var(--surface)",
+                    color: isAlbumSaved(detail.id) ? "var(--accent)" : "var(--text-primary)",
+                  }}
+                >
+                  <Heart size={18} fill={isAlbumSaved(detail.id) ? "currentColor" : "none"} />
                 </motion.button>
               </div>
             </div>
