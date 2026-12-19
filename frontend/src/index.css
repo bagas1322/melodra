@@ -652,13 +652,6 @@ input[type="range"].melodra-range::-moz-range-thumb {
   animation: aurora-float 11s ease-in-out infinite;
 }
 
-/* Smooth landscape adaptation on short phone screens */
-@media (orientation: landscape) and (max-height: 520px) {
-  .pb-mobile-nav {
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
-  }
-}
-
 /* ============================================================================
    Style Concepts: Minimalis, Neo-Brutalism, Anime/Manga, Liquid Glass Cover
    ============================================================================ */
@@ -687,14 +680,14 @@ input[type="range"].melodra-range::-moz-range-thumb {
 }
 
 /* ============================================================================
-   Mobile Landscape: lock vertical pill nav to right edge, miniplayer to bottom,
-   and protect Dynamic Island / notch safe areas with zero overlap.
+   Mobile Landscape: unified safe-area padding, vertical pill dock on right,
+   compact miniplayer below, and smooth modal/sheet sizing across all pages.
    ============================================================================ */
 @media (orientation: landscape) and (max-width: 1023px) {
   .pb-mobile-nav {
-    padding-bottom: 1.5rem !important;
-    padding-left: max(1.25rem, env(safe-area-inset-left, 0px)) !important;
-    padding-right: calc(68px + max(0.75rem, env(safe-area-inset-right, 0px)) + 0.75rem) !important;
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)) !important;
+    padding-left: max(1rem, env(safe-area-inset-left, 0px)) !important;
+    padding-right: calc(74px + max(0.75rem, env(safe-area-inset-right, 0px))) !important;
   }
 
   .mobile-pill-dock {
@@ -716,28 +709,29 @@ input[type="range"].melodra-range::-moz-range-thumb {
 
   .mobile-pill-dock nav {
     position: fixed !important;
-    right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
-    top: max(0.75rem, env(safe-area-inset-top, 0px)) !important;
+    right: max(0.65rem, env(safe-area-inset-right, 0px)) !important;
+    top: max(0.65rem, env(safe-area-inset-top, 0px)) !important;
     bottom: auto !important;
     transform: none !important;
     flex-direction: column !important;
-    width: 60px !important;
+    width: 62px !important;
     height: auto !important;
     padding: 6px 4px !important;
     gap: 4px !important;
     pointer-events: auto !important;
     z-index: 40 !important;
+    border-radius: 22px !important;
   }
 
   .mobile-pill-dock nav button {
     min-width: 48px !important;
     width: 100% !important;
-    height: 40px !important;
+    height: 38px !important;
     padding: 2px !important;
   }
 
   .mobile-pill-dock nav button span {
-    font-size: 10px !important;
+    font-size: 9.5px !important;
   }
 
   .landscape-miniplayer {
@@ -745,8 +739,8 @@ input[type="range"].melodra-range::-moz-range-thumb {
     top: auto !important;
     left: auto !important;
     bottom: max(0.65rem, env(safe-area-inset-bottom, 0px)) !important;
-    right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
-    width: 240px !important;
+    right: max(0.65rem, env(safe-area-inset-right, 0px)) !important;
+    width: 248px !important;
     max-width: 42vw !important;
     height: 50px !important;
     border-radius: 16px !important;
@@ -755,7 +749,12 @@ input[type="range"].melodra-range::-moz-range-thumb {
   }
 
   .trending-card {
-    width: 184px !important;
+    width: 176px !important;
+  }
+
+  [role="dialog"] {
+    max-height: 90dvh !important;
+    overflow-y: auto !important;
   }
 
   .mobile-pill-dock .liquid-lens-active,

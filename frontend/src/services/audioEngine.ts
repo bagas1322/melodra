@@ -6,20 +6,55 @@ class AudioEngine {
   private preloadedUrl: string | null = null;
   private fadeTimer: number | null = null;
 
+  private isIOSDevice(): boolean {
+    if (typeof navigator === "undefined") return false;
+    const ua = navigator.userAgent || "";
+    return (
+      /iP(hone|od|ad)/.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+    );
+  }
+
+  private enableIOSPlaybackSession(): void {
+    try {
+      const nav = navigator as Navigator & { audioSession?: { type: string } };
+      if (nav.audioSession) {
+        nav.audioSession.type = "playback";
+      }
+    } catch {
+      // Ignore browsers without AudioSession API
+    }
+  }
+
   constructor() {
     this.audio = document.createElement("audio");
     this.audio.preload = "auto";
-    this.audio.crossOrigin = "anonymous";
+    // Avoid global crossOrigin="anonymous" on iOS Safari so AVPlayer background playback stays intact.
+    if (!this.isIOSDevice()) {
+      this.audio.crossOrigin = "anonymous";
+    }
     this.audio.setAttribute("playsinline", "true");
     this.audio.setAttribute("webkit-playsinline", "true");
+    this.audio.setAttribute("x-webkit-airplay", "allow");
     this.audio.setAttribute("aria-hidden", "true");
     this.audio.className = "fixed w-0 h-0 opacity-0 pointer-events-none -bottom-10 -left-10";
     if (typeof document !== "undefined" && document.body) {
       document.body.appendChild(this.audio);
     }
+    this.enableIOSPlaybackSession();
     this.preloadAudio = new Audio();
     this.preloadAudio.preload = "auto";
     this.preloadAudio.muted = true;
+
+    // Keep iOS lock-screen metadata & playback session alive when switching apps or locking screen.
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden" && !this.audio.paused) {
+          this.enableIOSPlaybackSession();
+          this.setMediaPlaybackState("playing");
+        }
+      });
+    }
   }
 
   get element(): HTMLAudioElement {
@@ -73,6 +108,7 @@ class AudioEngine {
   }
 
   play(): Promise<void> {
+    this.enableIOSPlaybackSession();
     return this.audio.play();
   }
 
