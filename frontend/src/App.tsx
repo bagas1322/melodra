@@ -5,6 +5,7 @@ import { MelodraProvider } from "./store/useMelodraStore";
 import { AuthProvider } from "./context/AuthContext";
 import { InstallProvider } from "./context/InstallContext";
 import { AppShell } from "./components/layout/AppShell";
+import { YouTubeAudioFallback } from "./components/common/YouTubeAudioFallback";
 import { HomePage } from "./pages/HomePage";
 import { SearchPage } from "./pages/SearchPage";
 import { LibraryPage } from "./pages/LibraryPage";
@@ -71,6 +72,7 @@ export const App: React.FC = () => {
         <AuthProvider>
           <MelodraProvider>
             <BrowserRouter>
+              <YouTubeAudioFallback />
               <AppShell>
                 <AnimatedRoutes />
               </AppShell>

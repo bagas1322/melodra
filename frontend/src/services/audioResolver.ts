@@ -1,0 +1,395 @@
+import { StreamQuality, Track } from "../types/music";
+
+/**
+ * Daftar instance publik Piped API (urutan prioritas).
+ * Cukup tambah/hapus/ganti URL di array ini jika suatu instance sedang down.
+ */
+export const PIPED_INSTANCES: readonly string[] = [
+  "https://pipedapi.kavin.rocks",
+  "https://pipedapi.adminforge.de",
+  "https://api.piped.private.coffee",
+  "https://pipedapi.smnz.de",
+  "https://pipedapi.in.projectsegfau.lt",
+];
+
+/**
+ * Daftar instance publik Invidious API (urutan prioritas fallback).
+ * Cukup tambah/hapus/ganti URL di array ini jika suatu instance sedang down.
+ */
+export const INVIDIOUS_INSTANCES: readonly string[] = [
+  "https://inv.nadeko.net",
+  "https://invidious.nerdvpn.de",
+  "https://invidious.jing.rocks",
+  "https://yt.artemislena.eu",
+];
+
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const INSTANCE_TIMEOUT_MS = 4500;
+const OFFLINE_CACHE_NAME = "melodra-audio-offline";
+
+export interface NormalizedAudioStream {
+  url: string;
+  mimeType: string;
+  bitrate: number;
+  codec?: string;
+}
+
+export interface ResolvedAudioSource {
+  mode: "stream" | "iframe";
+  videoId: string;
+  streamUrl?: string;
+  mime?: string;
+  bitrate?: number;
+  duration?: number;
+  title?: string;
+  instance?: string;
+  source: "offline" | "piped" | "invidious" | "iframe";
+}
+
+interface CacheEntry {
+  value: ResolvedAudioSource;
+  expiresAt: number;
+}
+
+const memoryCache = new Map<string, CacheEntry>();
+const inflightMap = new Map<string, Promise<ResolvedAudioSource | null>>();
+
+function makeCacheKey(track: Pick<Track, "artist" | "title">, quality: StreamQuality): string {
+  return `${track.artist.trim().toLowerCase()}::${track.title.trim().toLowerCase()}::${quality}`;
+}
+
+function getFromCache(key: string): ResolvedAudioSource | null {
+  const entry = memoryCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    memoryCache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function setInCache(key: string, value: ResolvedAudioSource): void {
+  if (memoryCache.size > 200) {
+    const firstKey = memoryCache.keys().next().value;
+    if (firstKey) memoryCache.delete(firstKey);
+  }
+  memoryCache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+}
+
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = INSTANCE_TIMEOUT_MS): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return (await res.json()) as T;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function checkOfflineCache(track: Track): Promise<ResolvedAudioSource | null> {
+  if (typeof caches === "undefined") return null;
+  try {
+    const cache = await caches.open(OFFLINE_CACHE_NAME);
+    const keyUrl = `/__offline_audio__/${encodeURIComponent(track.id)}`;
+    const match = await cache.match(keyUrl);
+    if (!match) return null;
+    const blob = await match.blob();
+    if (!blob || blob.size === 0) return null;
+    return {
+      mode: "stream",
+      videoId: track.id,
+      streamUrl: URL.createObjectURL(blob),
+      mime: blob.type || "audio/mp4",
+      duration: track.duration || 0,
+      source: "offline",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function extractVideoIdFromUrl(rawUrl: string): string {
+  const match = rawUrl.match(/[?&]v=([a-zA-Z0-9_-]{11})|\/watch\/([a-zA-Z0-9_-]{11})/);
+  return match?.[1] || match?.[2] || "";
+}
+
+function normalizeBitrate(raw: unknown): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  // Piped/Invidious return bps (e.g. 128000); convert to kbps.
+  return num > 1000 ? Math.round(num / 1000) : Math.round(num);
+}
+
+function isSupportedMime(mime: string, preferMp4: boolean): boolean {
+  const lower = mime.toLowerCase();
+  if (preferMp4) {
+    return lower.includes("mp4") || lower.includes("m4a") || lower.includes("aac");
+  }
+  return (
+    lower.includes("webm") ||
+    lower.includes("opus") ||
+    lower.includes("mp4") ||
+    lower.includes("m4a") ||
+    lower.includes("aac")
+  );
+}
+
+export function pickBestAudioStream(
+  streams: NormalizedAudioStream[],
+  quality: StreamQuality,
+  preferMp4 = false
+): NormalizedAudioStream | null {
+  const valid = streams.filter((s) => Boolean(s.url) && isSupportedMime(s.mimeType, preferMp4));
+  const pool = valid.length > 0 ? valid : streams.filter((s) => Boolean(s.url));
+  if (pool.length === 0) return null;
+
+  const sortedAsc = [...pool].sort((a, b) => a.bitrate - b.bitrate);
+
+  if (quality === "data_saver") {
+    const under64 = sortedAsc.filter((s) => s.bitrate > 0 && s.bitrate <= 64);
+    return under64[under64.length - 1] || sortedAsc[0];
+  }
+
+  if (quality === "youtube" || quality === "standard") {
+    const preferred = pool.filter((s) => s.bitrate >= 96 && s.bitrate <= 170);
+    if (preferred.length > 0) {
+      return preferred.sort((a, b) => b.bitrate - a.bitrate)[0];
+    }
+  }
+
+  // Tier tinggi (cd / hi_res / atmos) memilih bitrate audio tertinggi yang tersedia.
+  return sortedAsc[sortedAsc.length - 1];
+}
+
+interface PipedSearchResponse {
+  items?: Array<{
+    url?: string;
+    type?: string;
+    title?: string;
+    duration?: number;
+  }>;
+}
+
+interface PipedStreamsResponse {
+  title?: string;
+  duration?: number;
+  audioStreams?: Array<{
+    url?: string;
+    mimeType?: string;
+    bitrate?: number;
+    codec?: string;
+  }>;
+}
+
+async function resolveViaPiped(
+  query: string,
+  quality: StreamQuality,
+  preferMp4: boolean
+): Promise<{ resolved?: ResolvedAudioSource; videoId?: string }> {
+  let fallbackVideoId = "";
+  let fallbackDuration = 0;
+
+  for (const instance of PIPED_INSTANCES) {
+    try {
+      const searchUrl = `${instance}/search?q=${encodeURIComponent(query)}&filter=music_songs`;
+      const search = await fetchJsonWithTimeout<PipedSearchResponse>(searchUrl);
+      const first = (search.items || []).find((i) => i.url && (i.type === "stream" || !i.type));
+      const videoId = first?.url ? extractVideoIdFromUrl(first.url) : "";
+      if (!videoId) continue;
+
+      if (!fallbackVideoId) {
+        fallbackVideoId = videoId;
+        fallbackDuration = first?.duration || 0;
+      }
+
+      const streamData = await fetchJsonWithTimeout<PipedStreamsResponse>(
+        `${instance}/streams/${encodeURIComponent(videoId)}`
+      );
+      const normalized: NormalizedAudioStream[] = (streamData.audioStreams || [])
+        .filter((s) => Boolean(s.url))
+        .map((s) => ({
+          url: String(s.url),
+          mimeType: String(s.mimeType || "audio/mp4"),
+          bitrate: normalizeBitrate(s.bitrate),
+          codec: s.codec,
+        }));
+
+      const picked = pickBestAudioStream(normalized, quality, preferMp4);
+      if (picked) {
+        return {
+          resolved: {
+            mode: "stream",
+            videoId,
+            streamUrl: picked.url,
+            mime: picked.mimeType,
+            bitrate: picked.bitrate,
+            duration: streamData.duration || fallbackDuration,
+            title: streamData.title,
+            instance,
+            source: "piped",
+          },
+          videoId,
+        };
+      }
+    } catch {
+      // Lewati instance yang lambat/CORS/error tanpa menampilkan error ke pengguna.
+    }
+  }
+
+  return { videoId: fallbackVideoId || undefined };
+}
+
+interface InvidiousSearchItem {
+  type?: string;
+  videoId?: string;
+  title?: string;
+  lengthSeconds?: number;
+}
+
+interface InvidiousVideoResponse {
+  title?: string;
+  lengthSeconds?: number;
+  adaptiveFormats?: Array<{
+    url?: string;
+    type?: string;
+    bitrate?: string | number;
+    audioQuality?: string;
+  }>;
+}
+
+async function resolveViaInvidious(
+  query: string,
+  quality: StreamQuality,
+  preferMp4: boolean,
+  knownVideoId?: string
+): Promise<{ resolved?: ResolvedAudioSource; videoId?: string }> {
+  let fallbackVideoId = knownVideoId || "";
+  let fallbackDuration = 0;
+
+  for (const instance of INVIDIOUS_INSTANCES) {
+    try {
+      let videoId = fallbackVideoId;
+      if (!videoId) {
+        const results = await fetchJsonWithTimeout<InvidiousSearchItem[]>(
+          `${instance}/api/v1/search?q=${encodeURIComponent(query)}&type=video`
+        );
+        const first = (results || []).find((i) => i.videoId);
+        if (!first?.videoId) continue;
+        videoId = first.videoId;
+        fallbackVideoId = videoId;
+        fallbackDuration = first.lengthSeconds || 0;
+      }
+
+      const data = await fetchJsonWithTimeout<InvidiousVideoResponse>(
+        `${instance}/api/v1/videos/${encodeURIComponent(videoId)}`
+      );
+      const audioFormats: NormalizedAudioStream[] = (data.adaptiveFormats || [])
+        .filter((f) => Boolean(f.url) && String(f.type || "").toLowerCase().startsWith("audio/"))
+        .map((f) => ({
+          url: String(f.url),
+          mimeType: String(f.type || "audio/mp4").split(";")[0],
+          bitrate: normalizeBitrate(f.bitrate),
+        }));
+
+      const picked = pickBestAudioStream(audioFormats, quality, preferMp4);
+      if (picked) {
+        return {
+          resolved: {
+            mode: "stream",
+            videoId,
+            streamUrl: picked.url,
+            mime: picked.mimeType,
+            bitrate: picked.bitrate,
+            duration: data.lengthSeconds || fallbackDuration,
+            title: data.title,
+            instance,
+            source: "invidious",
+          },
+          videoId,
+        };
+      }
+    } catch {
+      // Lanjut otomatis ke instance berikutnya.
+    }
+  }
+
+  return { videoId: fallbackVideoId || undefined };
+}
+
+export async function resolveAudioSource(
+  track: Track,
+  quality: StreamQuality,
+  options?: { preferMp4?: boolean; skipCache?: boolean }
+): Promise<ResolvedAudioSource | null> {
+  const preferMp4 = Boolean(options?.preferMp4);
+  const cacheKey = makeCacheKey(track, quality);
+
+  if (!options?.skipCache) {
+    const cached = getFromCache(cacheKey);
+    if (cached) return cached;
+
+    const inflight = inflightMap.get(cacheKey);
+    if (inflight) return inflight;
+  }
+
+  const task = (async (): Promise<ResolvedAudioSource | null> => {
+    const offline = await checkOfflineCache(track);
+    if (offline) {
+      setInCache(cacheKey, offline);
+      return offline;
+    }
+
+    const query = `${track.artist} ${track.title} official audio`.trim();
+
+    const piped = await resolveViaPiped(query, quality, preferMp4);
+    if (piped.resolved) {
+      setInCache(cacheKey, piped.resolved);
+      return piped.resolved;
+    }
+
+    const invidious = await resolveViaInvidious(query, quality, preferMp4, piped.videoId);
+    if (invidious.resolved) {
+      setInCache(cacheKey, invidious.resolved);
+      return invidious.resolved;
+    }
+
+    const fallbackVideoId = invidious.videoId || piped.videoId;
+    if (fallbackVideoId) {
+      const iframeFallback: ResolvedAudioSource = {
+        mode: "iframe",
+        videoId: fallbackVideoId,
+        duration: track.duration || 0,
+        source: "iframe",
+      };
+      setInCache(cacheKey, iframeFallback);
+      return iframeFallback;
+    }
+
+    return null;
+  })();
+
+  if (!options?.skipCache) {
+    inflightMap.set(cacheKey, task);
+  }
+  try {
+    return await task;
+  } finally {
+    if (!options?.skipCache && inflightMap.get(cacheKey) === task) {
+      inflightMap.delete(cacheKey);
+    }
+  }
+}
+
+export function prefetchAudioSource(track: Track, quality: StreamQuality): void {
+  void resolveAudioSource(track, quality).catch(() => {
+    // Background preload best-effort.
+  });
+}
+
+export function clearResolvedAudioCache(): void {
+  memoryCache.clear();
+}

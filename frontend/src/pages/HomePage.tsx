@@ -32,8 +32,8 @@ export const HomePage: React.FC = () => {
       .catch(() =>
         setChartsError(
           isId
-            ? "Chart belum bisa dimuat. Pastikan backend FastAPI aktif."
-            : "Could not load charts. Make sure the FastAPI backend is running."
+            ? "Chart belum bisa dimuat. Periksa koneksi internet lalu coba lagi."
+            : "Could not load charts. Check your internet connection and retry."
         )
       )
       .finally(() => setChartsLoading(false));

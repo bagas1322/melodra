@@ -93,8 +93,8 @@ export const SearchPage: React.FC = () => {
           if ((err as Error).name !== "AbortError") {
             setError(
               isId
-                ? "Pencarian gagal. Periksa koneksi ke backend FastAPI."
-                : "Search failed. Check the connection to the FastAPI backend."
+                ? "Pencarian gagal. Periksa koneksi internet lalu coba lagi."
+                : "Search failed. Check your internet connection and retry."
             );
           }
         })

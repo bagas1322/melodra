@@ -5,9 +5,10 @@ import {
   fetchCharts,
   fetchGenreTracks,
   fetchLyrics,
-  prefetchAudioStream,
 } from "../services/api";
 import { audioEngine } from "../services/audioEngine";
+import { prefetchAudioSource, resolveAudioSource } from "../services/audioResolver";
+import { youtubeIframeEngine } from "../services/youtubeIframeEngine";
 import { storage } from "../services/storage";
 import {
   AppSettings,
@@ -131,6 +132,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const toastTimerRef = useRef<number | null>(null);
   const playRequestIdRef = useRef(0);
+  const activePlaybackSourceRef = useRef<"audio" | "iframe">("audio");
   const lastRecordedTrackIdRef = useRef<string | null>(null);
   const listenedSecondsRef = useRef(0);
 
@@ -181,6 +183,10 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const loadAndPlay = useCallback(
     async (track: Track, shouldRecord = true) => {
       const reqId = ++playRequestIdRef.current;
+      // Pastikan tidak ada suara ganda saat berpindah lagu atau engine.
+      audioEngine.pause();
+      youtubeIframeEngine.stop();
+      activePlaybackSourceRef.current = "audio";
       setCurrentTrack(track);
       setStreamError(null);
       setIsLoadingStream(true);
@@ -200,85 +206,99 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (playRequestIdRef.current === reqId) setIsLoadingLyrics(false);
         });
 
-      const tryLoad = async (
-        qualityOverride?: "m4a" | "mp4" | "preview",
-        fresh = false
-      ): Promise<void> => {
-        const defaultQuality = audioEngine.canPlayWebmOpus()
-          ? settings.streamQuality
-          : "m4a";
-        const { streamUrl, meta } = await fetchAudioStream(
-          track,
-          qualityOverride || defaultQuality,
-          fresh
-        );
-        if (playRequestIdRef.current !== reqId) return;
-        if (meta.duration && !track.duration) {
-          setDuration(meta.duration);
+      const markPlaying = (fallbackDuration?: number) => {
+        if (fallbackDuration && !track.duration) {
+          setDuration(fallbackDuration);
         }
-        if (meta.isPreview) {
-          showToast(
-            settings.language === "id"
-              ? "Stream penuh sedang dibatasi, memutar preview sementara"
-              : "Full stream unavailable, playing preview fallback"
-          );
-        } else if (
-          (settings.streamQuality === "atmos" ||
-            settings.streamQuality === "hi_res" ||
-            settings.streamQuality === "cd") &&
-          meta.abr > 0
-        ) {
-          showToast(
-            settings.language === "id"
-              ? `Sumber menyediakan ~${Math.round(meta.abr)} kbps (fallback otomatis)`
-              : `Source provides ~${Math.round(meta.abr)} kbps (auto fallback)`
-          );
-        }
-        await audioEngine.load(streamUrl, true, settings.crossfadeSeconds);
-        if (playRequestIdRef.current !== reqId) return;
         setIsPlaying(true);
         if (shouldRecord && lastRecordedTrackIdRef.current !== `${track.id}-${Date.now()}`) {
           lastRecordedTrackIdRef.current = `${track.id}-${Date.now()}`;
           listenedSecondsRef.current = 0;
-          recordHistory(track, Math.min(30, track.duration || meta.duration || 30));
+          recordHistory(track, Math.min(30, track.duration || fallbackDuration || 30));
         }
       };
 
-      const attempts: Array<{ quality?: "m4a" | "mp4" | "preview"; fresh: boolean }> = [
-        { fresh: false },
-        { quality: "m4a", fresh: true },
-        { quality: "mp4", fresh: true },
-        { quality: "preview", fresh: true },
-      ];
-
-      let loaded = false;
-      let lastErr: unknown = null;
-      for (const attempt of attempts) {
-        if (playRequestIdRef.current !== reqId) return;
-        try {
-          await tryLoad(attempt.quality, attempt.fresh);
-          loaded = true;
-          break;
-        } catch (err) {
-          lastErr = err;
-          console.warn(
-            `[Melodra stream retry ${attempt.quality || "default"} fresh=${attempt.fresh}]`,
-            err
-          );
+      const startIframeFallback = async (videoId: string, fallbackDuration?: number) => {
+        audioEngine.pause();
+        activePlaybackSourceRef.current = "iframe";
+        await youtubeIframeEngine.load(videoId, true);
+        if (playRequestIdRef.current !== reqId) {
+          youtubeIframeEngine.stop();
+          return;
         }
-      }
+        markPlaying(fallbackDuration);
+      };
 
       try {
-        if (!loaded && playRequestIdRef.current === reqId) {
-          const reason = lastErr instanceof Error ? lastErr.message : String(lastErr || "");
-          console.error("[Melodra stream error]", reason);
-          setIsPlaying(false);
-          setStreamError(
-            settings.language === "id"
-              ? "Audio lagu ini sedang tidak tersedia. Coba putar ulang atau pilih lagu lain."
-              : "This track's audio is currently unavailable. Please retry or pick another song."
-          );
+        const preferMp4 = !audioEngine.canPlayWebmOpus();
+        const resolved = await resolveAudioSource(track, settings.streamQuality, { preferMp4 });
+        if (playRequestIdRef.current !== reqId) return;
+
+        // 1. Jalur utama frontend-only: direct audio stream dari Piped / Invidious / Offline cache.
+        if (resolved?.mode === "stream" && resolved.streamUrl) {
+          try {
+            youtubeIframeEngine.stop();
+            activePlaybackSourceRef.current = "audio";
+            await audioEngine.load(resolved.streamUrl, true, settings.crossfadeSeconds);
+            if (playRequestIdRef.current !== reqId) return;
+            markPlaying(resolved.duration);
+            return;
+          } catch (streamErr) {
+            console.warn("[Melodra direct stream failed, switching to YouTube IFrame]", streamErr);
+            if (resolved.videoId) {
+              await startIframeFallback(resolved.videoId, resolved.duration);
+              return;
+            }
+          }
         }
+
+        // 2. Fallback resmi: YouTube IFrame Player tersembunyi (full track, tanpa suara ganda).
+        if (resolved?.mode === "iframe" && resolved.videoId) {
+          await startIframeFallback(resolved.videoId, resolved.duration);
+          return;
+        }
+
+        // 3. Fallback bonus opsional ke API backend jika semua instance publik Piped/Invidious sedang down.
+        const { streamUrl, meta } = await fetchAudioStream(
+          track,
+          preferMp4 ? "m4a" : settings.streamQuality,
+          false
+        );
+        if (playRequestIdRef.current !== reqId) return;
+        try {
+          if (!meta.isPreview) {
+            youtubeIframeEngine.stop();
+            activePlaybackSourceRef.current = "audio";
+            await audioEngine.load(streamUrl, true, settings.crossfadeSeconds);
+            if (playRequestIdRef.current !== reqId) return;
+            markPlaying(meta.duration);
+            return;
+          }
+          if (meta.id && !meta.isPreview) {
+            await startIframeFallback(meta.id, meta.duration);
+            return;
+          }
+        } catch {
+          if (meta.id && meta.id.length === 11) {
+            await startIframeFallback(meta.id, meta.duration);
+            return;
+          }
+        }
+        // Jika backend hanya mengembalikan preview namun memiliki videoId 11 karakter, pakai IFrame full track.
+        if (meta.id && meta.id.length === 11) {
+          await startIframeFallback(meta.id, meta.duration);
+          return;
+        }
+        throw new Error("Semua sumber pemutaran full track sedang tidak tersedia.");
+      } catch (err) {
+        if (playRequestIdRef.current !== reqId) return;
+        console.error("[Melodra playback error]", err);
+        setIsPlaying(false);
+        setStreamError(
+          settings.language === "id"
+            ? "Lagu ini belum bisa dimuat sekarang. Tekan Coba Lagi atau pilih lagu lain."
+            : "This track could not be loaded right now. Tap Retry or pick another song."
+        );
       } finally {
         if (playRequestIdRef.current === reqId) {
           setIsLoadingStream(false);
@@ -400,8 +420,17 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [currentTrack, loadAndPlay, queue, repeat, shuffle]);
 
   const playPrev = useCallback(() => {
-    if (audioEngine.element.currentTime > 3) {
-      audioEngine.seek(0);
+    const activeTime =
+      activePlaybackSourceRef.current === "iframe"
+        ? youtubeIframeEngine.getCurrentTime()
+        : audioEngine.element.currentTime;
+    if (activeTime > 3) {
+      if (activePlaybackSourceRef.current === "iframe") {
+        youtubeIframeEngine.seek(0);
+      } else {
+        audioEngine.seek(0);
+      }
+      setCurrentTime(0);
       return;
     }
     if (!currentTrack || queue.length === 0) return;
@@ -413,9 +442,18 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const togglePlay = useCallback(() => {
     if (!currentTrack) return;
     if (isPlaying) {
-      audioEngine.pause();
+      if (activePlaybackSourceRef.current === "iframe") {
+        youtubeIframeEngine.pause();
+      } else {
+        audioEngine.pause();
+      }
       setIsPlaying(false);
     } else {
+      if (activePlaybackSourceRef.current === "iframe") {
+        youtubeIframeEngine.play();
+        setIsPlaying(true);
+        return;
+      }
       if (!audioEngine.element.src) {
         void loadAndPlay(currentTrack, false);
         return;
@@ -428,22 +466,83 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [currentTrack, isPlaying, loadAndPlay]);
 
   const seek = useCallback((seconds: number) => {
-    audioEngine.seek(seconds);
+    if (activePlaybackSourceRef.current === "iframe") {
+      youtubeIframeEngine.seek(seconds);
+    } else {
+      audioEngine.seek(seconds);
+    }
     setCurrentTime(seconds);
   }, []);
+
+  // Wire YouTube IFrame fallback events to React state (no double audio with <audio>)
+  useEffect(() => {
+    youtubeIframeEngine.subscribe({
+      onTimeUpdate: (time, total) => {
+        if (activePlaybackSourceRef.current !== "iframe") return;
+        setCurrentTime(time);
+        if (Number.isFinite(total) && total > 0) setDuration(total);
+      },
+      onPlay: () => {
+        if (activePlaybackSourceRef.current !== "iframe") return;
+        audioEngine.pause();
+        setIsPlaying(true);
+      },
+      onPause: () => {
+        if (activePlaybackSourceRef.current !== "iframe") return;
+        setIsPlaying(false);
+      },
+      onEnded: () => {
+        if (activePlaybackSourceRef.current !== "iframe") return;
+        if (sleepTimer.mode === "end-of-track") {
+          setIsPlaying(false);
+          setSleepTimerState({ mode: "off", endsAt: null });
+          showToast(settings.language === "id" ? "Sleep timer selesai" : "Sleep timer finished");
+          return;
+        }
+        if (repeat === "one") {
+          youtubeIframeEngine.seek(0);
+          youtubeIframeEngine.play();
+          return;
+        }
+        if (settings.autoplay) {
+          playNext();
+        } else {
+          setIsPlaying(false);
+        }
+      },
+      onError: () => {
+        if (activePlaybackSourceRef.current !== "iframe") return;
+        setIsPlaying(false);
+        setStreamError(
+          settings.language === "id"
+            ? "Lagu ini belum bisa dimuat sekarang. Tekan Coba Lagi atau pilih lagu lain."
+            : "This track could not be loaded right now. Tap Retry or pick another song."
+        );
+      },
+    });
+  }, [playNext, repeat, settings.autoplay, settings.language, showToast, sleepTimer.mode]);
 
   // Wire HTML5 audio element events to React state
   useEffect(() => {
     const el = audioEngine.element;
     const onTimeUpdate = () => {
+      if (activePlaybackSourceRef.current !== "audio") return;
       setCurrentTime(el.currentTime);
       if (Number.isFinite(el.duration) && el.duration > 0) {
         setDuration(el.duration);
       }
     };
-    const onPlay = () => setIsPlaying(true);
-    const onPause = () => setIsPlaying(false);
+    const onPlay = () => {
+      if (activePlaybackSourceRef.current !== "audio") return;
+      youtubeIframeEngine.stop();
+      setIsPlaying(true);
+    };
+    const onPause = () => {
+      if (activePlaybackSourceRef.current !== "audio") return;
+      setIsPlaying(false);
+    };
     const onEnded = () => {
+      if (activePlaybackSourceRef.current !== "audio") return;
       if (sleepTimer.mode === "end-of-track") {
         setIsPlaying(false);
         setSleepTimerState({ mode: "off", endsAt: null });
@@ -474,7 +573,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [playNext, repeat, settings.autoplay, settings.language, showToast, sleepTimer.mode]);
 
-  // Silently prefetch adjacent tracks so Next/Previous start without waiting for yt-dlp.
+  // Silently prefetch adjacent tracks via frontend-only Piped/Invidious resolver.
   useEffect(() => {
     if (!currentTrack || queue.length < 2) return;
     const idx = queue.findIndex((t) => t.id === currentTrack.id);
@@ -482,10 +581,10 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const nextTrack = queue[(idx + 1) % queue.length];
     const prevTrack = queue[(idx - 1 + queue.length) % queue.length];
     if (nextTrack && nextTrack.id !== currentTrack.id) {
-      prefetchAudioStream(nextTrack, settings.streamQuality);
+      prefetchAudioSource(nextTrack, settings.streamQuality);
     }
     if (prevTrack && prevTrack.id !== currentTrack.id && prevTrack.id !== nextTrack?.id) {
-      prefetchAudioStream(prevTrack, settings.streamQuality);
+      prefetchAudioSource(prevTrack, settings.streamQuality);
     }
   }, [currentTrack?.id, queue, settings.streamQuality]);
 
@@ -501,8 +600,14 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
     preloadedNextIdRef.current = nextTrack.id;
-    fetchAudioStream(nextTrack, settings.streamQuality)
-      .then(({ streamUrl }) => audioEngine.preloadNext(streamUrl))
+    resolveAudioSource(nextTrack, settings.streamQuality, {
+      preferMp4: !audioEngine.canPlayWebmOpus(),
+    })
+      .then((res) => {
+        if (res?.mode === "stream" && res.streamUrl) {
+          audioEngine.preloadNext(res.streamUrl);
+        }
+      })
       .catch(() => {
         // Ignore background preload failures.
       });
@@ -514,6 +619,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const id = window.setInterval(() => {
       if (sleepTimer.endsAt && Date.now() >= sleepTimer.endsAt) {
         audioEngine.pause();
+        youtubeIframeEngine.pause();
         setIsPlaying(false);
         setSleepTimerState({ mode: "off", endsAt: null });
         showToast(settings.language === "id" ? "Sleep timer menghentikan lagu" : "Sleep timer paused playback");

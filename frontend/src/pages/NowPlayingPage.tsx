@@ -42,6 +42,7 @@ export const NowPlayingPage: React.FC = () => {
     updateSettings,
     togglePlay,
     seek,
+    playTrack,
     playNext,
     playPrev,
     toggleShuffle,
@@ -258,7 +259,7 @@ export const NowPlayingPage: React.FC = () => {
     <div className="space-y-3">
       {streamError && (
         <div
-          className="px-3.5 py-2.5 rounded-lg border text-xs leading-relaxed"
+          className="px-3.5 py-2.5 rounded-lg border text-xs leading-relaxed flex items-center justify-between gap-3"
           style={{
             backgroundColor: "var(--surface)",
             borderColor: "var(--accent)",
@@ -266,7 +267,17 @@ export const NowPlayingPage: React.FC = () => {
           }}
           role="alert"
         >
-          {streamError}
+          <span className="flex-1">{streamError}</span>
+          {currentTrack && (
+            <button
+              type="button"
+              onClick={() => void playTrack(currentTrack)}
+              className="shrink-0 px-3 min-h-[30px] rounded-full text-[11px] font-semibold cursor-pointer"
+              style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+            >
+              {isId ? "Coba Lagi" : "Retry"}
+            </button>
+          )}
         </div>
       )}
 
