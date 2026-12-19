@@ -722,20 +722,23 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     document.documentElement.dataset.styleConcept = settings.styleConcept || "minimal";
   }, [settings.styleConcept]);
 
-  // Smart Up Next: auto-refill queue to 10+ varied tracks when remaining < 5
+  // Smart Up Next (Suggested): auto-refill queue to 18–22 relevant tracks when remaining < 6
   const refillingQueueRef = useRef(false);
   useEffect(() => {
     if (!currentTrack || !settings.autoplay || refillingQueueRef.current) return;
     const idx = queue.findIndex((t) => t.id === currentTrack.id);
     const remaining = idx === -1 ? queue.length : queue.length - idx - 1;
-    if (remaining >= 5) return;
+    if (remaining >= 6) return;
 
     refillingQueueRef.current = true;
     const recentIds = new Set(history.slice(0, 15).map((h) => h.track.id));
     const existingIds = new Set(queue.map((t) => t.id));
     existingIds.add(currentTrack.id);
 
-    const poolPromises: Promise<Track[]>[] = [fetchCharts("id", 25).catch(() => [])];
+    const poolPromises: Promise<Track[]>[] = [
+      fetchCharts("id", 30).catch(() => []),
+      fetchCharts("global", 20).catch(() => []),
+    ];
     if (currentTrack.artistId) {
       poolPromises.push(
         fetchArtistDetail(currentTrack.artistId)
@@ -745,21 +748,25 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     if (currentTrack.genre) {
       poolPromises.push(
-        fetchGenreTracks(currentTrack.genre.toLowerCase().replace(/\s+/g, "-"), 16).catch(() => [])
+        fetchGenreTracks(currentTrack.genre.toLowerCase().replace(/\s+/g, "-"), 20).catch(() => [])
       );
     }
 
     void Promise.all(poolPromises)
       .then((groups) => {
-        const merged = groups.flat();
-        const fresh = merged.filter((t) => t?.id && !existingIds.has(t.id) && !recentIds.has(t.id));
-        const fallback = fresh.length >= 4 ? fresh : merged.filter((t) => t?.id && !existingIds.has(t.id));
-        // Fisher-Yates shuffle for varied recommendations
+        const merged = groups.flat().filter((t) => {
+          if (!t?.id) return false;
+          // Filter out ultra-short (<60s) previews or overly long (>10 min) videos
+          if (t.duration && (t.duration < 60 || t.duration > 600)) return false;
+          return true;
+        });
+        const fresh = merged.filter((t) => !existingIds.has(t.id) && !recentIds.has(t.id));
+        const fallback = fresh.length >= 6 ? fresh : merged.filter((t) => !existingIds.has(t.id));
         for (let i = fallback.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [fallback[i], fallback[j]] = [fallback[j], fallback[i]];
         }
-        const toAdd = fallback.slice(0, 10 - Math.max(0, remaining));
+        const toAdd = fallback.slice(0, Math.max(15, 22 - Math.max(0, remaining)));
         if (toAdd.length > 0) {
           setQueue((prev) => {
             const seen = new Set(prev.map((x) => x.id));

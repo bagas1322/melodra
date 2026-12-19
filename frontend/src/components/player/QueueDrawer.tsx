@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { AnimatePresence, motion, Reorder } from "framer-motion";
-import { GripVertical, ListEnd } from "lucide-react";
+import { ChevronDown, Clock, GripVertical, ListEnd, Repeat, Shuffle } from "lucide-react";
 import { FORMAT_DURATION } from "../../data/constants";
 import { useMelodra } from "../../store/useMelodraStore";
 import { ArrowDownIcon, ArrowUpIcon, CloseIcon, TrashIcon } from "../common/Icons";
@@ -14,6 +14,12 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
   const {
     queue,
     currentTrack,
+    shuffle,
+    repeat,
+    sleepTimer,
+    toggleShuffle,
+    cycleRepeat,
+    setSleepTimer,
     playTrack,
     moveQueueItem,
     reorderQueue,
@@ -167,6 +173,62 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
             })}
           </Reorder.Group>
         )}
+      </div>
+
+      {/* Floating bottom control pill bar inside Queue (Sleep Timer, Shuffle, Repeat, Collapse) */}
+      <div
+        className="px-4 py-3 border-t shrink-0 flex items-center justify-center"
+        style={{
+          borderColor: "var(--border)",
+          backgroundColor: "var(--surface)",
+          paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))",
+        }}
+      >
+        <div
+          className="inline-flex items-center gap-1.5 p-1.5 rounded-full border melodra-glass"
+          style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
+        >
+          <button
+            type="button"
+            onClick={() => setSleepTimer(sleepTimer.mode === "off" ? 30 : "off")}
+            title="Sleep Timer"
+            aria-label="Sleep Timer"
+            className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+            style={{ color: sleepTimer.mode !== "off" ? "var(--accent)" : "var(--text-secondary)" }}
+          >
+            <Clock size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={toggleShuffle}
+            title="Shuffle"
+            aria-label="Shuffle"
+            className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+            style={{ color: shuffle ? "var(--accent)" : "var(--text-secondary)" }}
+          >
+            <Shuffle size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={cycleRepeat}
+            title={`Repeat: ${repeat}`}
+            aria-label="Repeat"
+            className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+            style={{ color: repeat !== "off" ? "var(--accent)" : "var(--text-secondary)" }}
+          >
+            <Repeat size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            title={isId ? "Tutup Antrean" : "Collapse Queue"}
+            aria-label={isId ? "Tutup Antrean" : "Collapse Queue"}
+            className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+            style={{ backgroundColor: "var(--surface-raised)", color: "var(--text-primary)" }}
+          >
+            <ChevronDown size={18} />
+          </button>
+        </div>
       </div>
     </>
   );

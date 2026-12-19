@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Share2, Square, X } from "lucide-react";
 import { FORMAT_DURATION } from "../../data/constants";
 import { audioEngine } from "../../services/audioEngine";
+import { useMelodra } from "../../store/useMelodraStore";
 import {
   drawLyricsVideoFrame,
   ExportedLyricsVideo,
@@ -54,6 +55,7 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
   isId,
   onToast,
 }) => {
+  const { activeEngine } = useMelodra();
   const [layout, setLayout] = useState<VideoLayoutPreset>("focus");
   const [bgStyle, setBgStyle] = useState<VideoBgStyle>("blur");
   const [ratio, setRatio] = useState<ShareRatio>("9:16");
@@ -433,6 +435,22 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Honest note when playing via YouTube IFrame fallback */}
+      {activeEngine === "iframe" && (
+        <p
+          className="text-[11px] leading-relaxed px-3.5 py-2.5 rounded-xl border"
+          style={{
+            borderColor: "var(--border)",
+            backgroundColor: "var(--surface)",
+            color: "var(--text-secondary)",
+          }}
+        >
+          {isId
+            ? "Catatan: lagu sedang diputar lewat fallback YouTube IFrame. Video animasi lirik tetap dapat diekspor dengan mulus, namun browser membatasi perekaman audionya."
+            : "Note: playing via YouTube IFrame fallback. Lyrics animation exports smoothly, though browsers restrict capturing its audio."}
+        </p>
+      )}
 
       {/* Export Progress or Primary Create Button */}
       {exporting ? (

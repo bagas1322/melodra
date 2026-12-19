@@ -460,7 +460,7 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
             </motion.div>
           )}
 
-          {/* SLIDE 1: Intro + Album Cover Montage */}
+          {/* SLIDE 1: Intro + Rotating Sunburst + Scalloped Cover */}
           {slide === 1 && (
             <motion.div
               key="slide-1"
@@ -469,62 +469,47 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
               exit={{ opacity: 0, y: -18 }}
               className="relative w-full max-w-md h-full flex flex-col items-center justify-center text-center"
             >
-              {/* Tumbling Mini Album Covers */}
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                {(derived.covers.length > 0 ? derived.covers : Array.from({ length: 10 }, () => "")).map(
-                  (src, i) => (
-                    <motion.div
-                      key={i}
-                      initial={{ opacity: 0, scale: 0.4, rotate: -25 + (i % 5) * 14 }}
-                      animate={{
-                        opacity: 0.72,
-                        scale: 1,
-                        rotate: -12 + (i % 6) * 6,
-                        y: [0, i % 2 === 0 ? -12 : 12, 0],
-                      }}
-                      transition={{
-                        delay: i * 0.06,
-                        duration: 0.65,
-                        y: { duration: 4 + (i % 3), repeat: Infinity, ease: "easeInOut" },
-                      }}
-                      className="absolute w-16 h-16 rounded-xl overflow-hidden border border-white/20 shadow-xl"
-                      style={{
-                        left: `${8 + ((i * 27) % 80)}%`,
-                        top: `${6 + ((i * 33) % 78)}%`,
-                        backgroundColor: `hsl(${(i * 42) % 360}, 45%, 28%)`,
-                      }}
-                    >
-                      {src && <img src={src} alt="" className="w-full h-full object-cover" />}
-                    </motion.div>
-                  )
-                )}
-              </div>
+              {/* Rotating sunburst geometric rays */}
+              <div className="pointer-events-none absolute -inset-28 wrapped-sunburst opacity-65 rounded-full" aria-hidden="true" />
 
-              <motion.p
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="relative z-10 text-xs font-bold uppercase tracking-[0.28em] text-amber-300"
+              {/* Scalloped flower-cut lead cover */}
+              {derived.covers[0] && (
+                <motion.div
+                  initial={{ scale: 0.5, rotate: -18, opacity: 0 }}
+                  animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 220, damping: 18 }}
+                  className="relative z-10 w-36 h-36 mb-4 scalloped-frame overflow-hidden shadow-2xl"
+                >
+                  <img src={derived.covers[0]} alt="" className="w-full h-full object-cover" />
+                </motion.div>
+              )}
+
+              <motion.span
+                initial={{ opacity: 0, rotate: -6, y: 10 }}
+                animate={{ opacity: 1, rotate: -3, y: 0 }}
+                className="relative z-10 inline-block px-4 py-1 rounded-full bg-amber-300 text-neutral-950 text-xs font-extrabold tracking-wide shadow-lg"
               >
-                Melodra Wrapped
-              </motion.p>
+                {isId ? "Kamu memutar musik." : "You pressed play."}
+              </motion.span>
               <motion.h2
                 initial={{ scale: 0.35, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ type: "spring", stiffness: 260, damping: 18 }}
-                className="relative z-10 font-display text-8xl sm:text-9xl font-black tracking-tighter drop-shadow-2xl my-2"
+                className="relative z-10 font-display text-8xl sm:text-9xl font-black tracking-tighter drop-shadow-2xl my-1"
               >
                 {yearNum}
               </motion.h2>
-              <motion.p
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.25 }}
-                className="relative z-10 text-base sm:text-lg font-medium text-white/85 max-w-xs"
-              >
-                {isId
-                  ? "Mari lihat kembali lagu-lagu yang menemanimu tahun ini."
-                  : "Let's look back at what you played."}
-              </motion.p>
+              <div className="relative z-10 flex flex-wrap items-center justify-center gap-2 mt-2">
+                <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold">
+                  {stats.totalPlays} plays
+                </span>
+                <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold">
+                  {derived.uniqueArtists} artists
+                </span>
+                <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold">
+                  {derived.uniqueAlbums} albums
+                </span>
+              </div>
             </motion.div>
           )}
 
@@ -722,8 +707,10 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
                 {isId ? "Lagu Tahun Ini" : "Song of the Year"}
               </p>
 
-              {/* Spinning Vinyl Disc */}
               <div className="relative w-40 h-40 flex items-center justify-center">
+                <span className="absolute -top-2 -right-2 z-20 w-11 h-11 scalloped-frame bg-amber-300 text-neutral-950 font-black text-xs flex items-center justify-center shadow-lg">
+                  #1
+                </span>
                 <motion.div
                   animate={{ rotate: 360 }}
                   transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
@@ -733,7 +720,7 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
                       "repeating-radial-gradient(circle, #18181B 0px, #18181B 5px, #27272A 6px, #18181B 8px)",
                   }}
                 >
-                  <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-emerald-300/80 shadow-inner bg-white/10">
+                  <div className="w-20 h-20 scalloped-frame overflow-hidden shadow-inner bg-white/10">
                     {topTrack?.cover && (
                       <img src={topTrack.cover} alt={topTrack.title} className="w-full h-full object-cover" />
                     )}
@@ -821,16 +808,30 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
             </motion.div>
           )}
 
-          {/* SLIDE 7: Final Full Wrapped Summary Card */}
+          {/* SLIDE 7: Final Full Wrapped Summary Card + 3 Scalloped Covers */}
           {slide === 7 && (
             <motion.div
               key="slide-7"
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="w-full max-w-sm space-y-4"
+              className="relative w-full max-w-sm space-y-4"
             >
-              <div className="p-5 rounded-3xl bg-white/10 border border-white/20 backdrop-blur-xl space-y-4 shadow-2xl">
+              {/* Moving diagonal stripes behind final summary card */}
+              <div className="pointer-events-none fixed inset-0 wrapped-diag-stripes opacity-40" aria-hidden="true" />
+              <div className="relative z-10 flex items-center justify-center -space-x-3 pb-1">
+                {(derived.covers.length > 0 ? derived.covers.slice(0, 3) : ["", "", ""]).map((src, i) => (
+                  <div
+                    key={i}
+                    className={`scalloped-frame overflow-hidden shadow-xl bg-white/15 ${
+                      i === 1 ? "w-20 h-20 z-10" : "w-16 h-16"
+                    }`}
+                  >
+                    {src && <img src={src} alt="" className="w-full h-full object-cover" />}
+                  </div>
+                ))}
+              </div>
+              <div className="relative z-10 p-5 rounded-3xl bg-white/10 border border-white/20 backdrop-blur-xl space-y-4 shadow-2xl">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-full overflow-hidden border border-white/30 bg-white/15 flex items-center justify-center font-bold text-lg shrink-0">
                     {profile.avatarDataUrl ? (
