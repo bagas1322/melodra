@@ -96,7 +96,12 @@ interface MelodraContextValue {
   }) => Playlist;
   updatePlaylist: (
     id: string,
-    patch: Partial<Pick<Playlist, "name" | "description" | "coverDataUrl" | "coverColor" | "pinned">>
+    patch: Partial<
+      Pick<
+        Playlist,
+        "name" | "description" | "coverDataUrl" | "coverColor" | "bannerDataUrl" | "bannerColor" | "pinned"
+      >
+    >
   ) => void;
   togglePinPlaylist: (id: string) => void;
   deletePlaylist: (id: string) => void;
@@ -926,7 +931,12 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const updatePlaylist = useCallback(
     (
       id: string,
-      patch: Partial<Pick<Playlist, "name" | "description" | "coverDataUrl" | "coverColor" | "pinned">>
+      patch: Partial<
+        Pick<
+          Playlist,
+          "name" | "description" | "coverDataUrl" | "coverColor" | "bannerDataUrl" | "bannerColor" | "pinned"
+        >
+      >
     ) => {
       setPlaylists((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
       showToast(settings.language === "id" ? "Playlist diperbarui" : "Playlist updated");

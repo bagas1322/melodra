@@ -44,10 +44,12 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({ open, onClose, title, ch
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 24, opacity: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="relative z-10 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border p-5 max-h-[85dvh] overflow-y-auto melodra-glass liquid-surface"
+            className="relative z-10 w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border p-5 max-h-[85dvh] overflow-y-auto shadow-2xl"
             style={{
-              backgroundColor: "var(--glass-bg, var(--surface))",
+              backgroundColor: "var(--modal-bg, var(--surface))",
               borderColor: "var(--border)",
+              backdropFilter: "blur(36px) saturate(200%)",
+              WebkitBackdropFilter: "blur(36px) saturate(200%)",
               paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))",
             }}
           >

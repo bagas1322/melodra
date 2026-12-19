@@ -44,6 +44,8 @@ export const PlaylistDetailPage: React.FC = () => {
   const [editDesc, setEditDesc] = useState("");
   const [editCoverUrl, setEditCoverUrl] = useState("");
   const [editCoverColor, setEditCoverColor] = useState("#4A6B5D");
+  const [editBannerUrl, setEditBannerUrl] = useState("");
+  const [editBannerColor, setEditBannerColor] = useState("#4A6B5D");
 
   useEffect(() => {
     if (customPlaylist || !id) {
@@ -66,6 +68,8 @@ export const PlaylistDetailPage: React.FC = () => {
     setEditDesc(customPlaylist.description || "");
     setEditCoverUrl(customPlaylist.coverDataUrl || "");
     setEditCoverColor(customPlaylist.coverColor || "#4A6B5D");
+    setEditBannerUrl(customPlaylist.bannerDataUrl || "");
+    setEditBannerColor(customPlaylist.bannerColor || customPlaylist.coverColor || "#4A6B5D");
     setEditOpen(true);
   };
 
@@ -77,8 +81,22 @@ export const PlaylistDetailPage: React.FC = () => {
       description: editDesc.trim(),
       coverDataUrl: editCoverUrl,
       coverColor: editCoverColor,
+      bannerDataUrl: editBannerUrl,
+      bannerColor: editBannerColor,
     });
     setEditOpen(false);
+  };
+
+  const handleBannerUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setEditBannerUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -208,15 +226,17 @@ export const PlaylistDetailPage: React.FC = () => {
                 y: bannerY,
                 scale: bannerScale,
                 opacity: bannerOpacity,
-                backgroundColor: coverColor,
+                backgroundColor: customPlaylist?.bannerColor || coverColor,
               }}
               className="absolute inset-0 pointer-events-none"
             >
-              {cover && (
+              {(customPlaylist?.bannerDataUrl || cover) && (
                 <img
-                  src={cover}
+                  src={customPlaylist?.bannerDataUrl || cover}
                   alt=""
-                  className="w-full h-full object-cover blur-2xl scale-110 opacity-75"
+                  className={`w-full h-full object-cover ${
+                    customPlaylist?.bannerDataUrl ? "opacity-90" : "blur-2xl scale-110 opacity-75"
+                  }`}
                 />
               )}
               <div
@@ -321,7 +341,60 @@ export const PlaylistDetailPage: React.FC = () => {
             title={isId ? "Edit Playlist" : "Edit Playlist"}
           >
             <form onSubmit={handleSaveEdit} className="space-y-4">
-              <div className="flex items-center gap-4">
+              {/* Banner editor with live wide preview */}
+              <div className="space-y-2">
+                <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                  {isId ? "Banner Playlist" : "Playlist Banner"}
+                </span>
+                <div
+                  className="relative aspect-[16/6] w-full rounded-xl overflow-hidden border"
+                  style={{ backgroundColor: editBannerColor, borderColor: "var(--border)" }}
+                >
+                  {editBannerUrl ? (
+                    <img src={editBannerUrl} alt="Banner preview" className="w-full h-full object-cover" />
+                  ) : editCoverUrl ? (
+                    <img src={editCoverUrl} alt="Banner preview" className="w-full h-full object-cover blur-xl scale-110 opacity-75" />
+                  ) : null}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent flex items-end justify-between p-2.5 gap-2">
+                    <label
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[34px] rounded-lg border text-xs font-semibold cursor-pointer bg-black/55 text-white border-white/25"
+                    >
+                      <ImageIcon size={13} />
+                      <span>{editBannerUrl ? (isId ? "Ganti Banner" : "Change Banner") : isId ? "Upload Banner" : "Upload Banner"}</span>
+                      <input type="file" accept="image/*" onChange={handleBannerUpload} className="hidden" />
+                    </label>
+                    {editBannerUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setEditBannerUrl("")}
+                        className="px-2.5 min-h-[34px] rounded-lg border text-xs font-semibold cursor-pointer bg-black/55 text-white border-white/25"
+                      >
+                        {isId ? "Hapus" : "Remove"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {BANNER_COLOR_OPTIONS.map((hex) => (
+                    <button
+                      key={`banner-${hex}`}
+                      type="button"
+                      onClick={() => {
+                        setEditBannerUrl("");
+                        setEditBannerColor(hex);
+                      }}
+                      aria-label={`Warna banner ${hex}`}
+                      className="w-6 h-6 rounded-full border-2 cursor-pointer"
+                      style={{
+                        backgroundColor: hex,
+                        borderColor: !editBannerUrl && editBannerColor === hex ? "var(--text-primary)" : "transparent",
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4 pt-1 border-t" style={{ borderColor: "var(--border)" }}>
                 <div
                   className="w-20 h-20 rounded-xl overflow-hidden border shrink-0 flex items-center justify-center"
                   style={{ backgroundColor: editCoverColor, borderColor: "var(--border)" }}

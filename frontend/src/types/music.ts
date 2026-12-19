@@ -64,6 +64,8 @@ export interface Playlist {
   coverUrl?: string;
   coverDataUrl?: string;
   coverColor?: string;
+  bannerDataUrl?: string;
+  bannerColor?: string;
   pinned?: boolean;
 }
 
