@@ -19,6 +19,10 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# Runtime logs & ephemeral tunnel URL
+logs/
+tunnel-url.txt
+
 # OS & editors
 .DS_Store
 Thumbs.db
