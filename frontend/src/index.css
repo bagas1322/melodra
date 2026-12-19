@@ -627,3 +627,36 @@ input[type="range"].melodra-range::-moz-range-thumb {
     display: none !important;
   }
 }
+
+/* ============================================================================
+   60fps Butter-Smooth Soft-Edge Karaoke Lyric Fill (GPU-accelerated)
+   ============================================================================ */
+@keyframes melodra-lyric-wipe {
+  from {
+    background-position: 100% 0%;
+  }
+  to {
+    background-position: 0% 0%;
+  }
+}
+
+.lyric-fill-active {
+  color: transparent !important;
+  background-image: linear-gradient(
+    90deg,
+    var(--lyric-active, #ffffff) 0%,
+    var(--lyric-active, #ffffff) 41%,
+    var(--lyric-inactive, rgba(255, 255, 255, 0.32)) 59%,
+    var(--lyric-inactive, rgba(255, 255, 255, 0.32)) 100%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation-name: melodra-lyric-wipe;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  transform: translate3d(0, 0, 0) scale(1.03);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), filter 340ms ease;
+  will-change: background-position, transform;
+}

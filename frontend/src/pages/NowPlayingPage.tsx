@@ -233,14 +233,14 @@ export const NowPlayingPage: React.FC = () => {
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
           const dist = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
-          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.2, dist * 1.1);
+          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.0, dist * 1.05);
           const isLightSurface =
             settings.theme === "warm-paper" ||
             settings.theme === "pure-mist" ||
             settings.theme === "matcha-paper" ||
             settings.theme === "blush-stone";
-          const fillActiveColor = isLightSurface ? "#111110" : "#FFFFFF";
-          const fillDimColor = isLightSurface ? "rgba(0,0,0,0.28)" : "rgba(255,255,255,0.32)";
+          const fillActiveColor = isLightSurface ? "#141413" : "#FFFFFF";
+          const fillDimColor = isLightSurface ? "rgba(20,20,19,0.28)" : "rgba(255,255,255,0.32)";
 
           const nextLineTime =
             lyrics.synced && idx + 1 < lyrics.lines.length
@@ -248,25 +248,20 @@ export const NowPlayingPage: React.FC = () => {
               : duration > 0
                 ? duration
                 : line.time + 4;
-          const lineDur = Math.max(0.8, nextLineTime - line.time);
-          const linePct = isActive
-            ? Math.max(0, Math.min(100, ((currentTime - line.time) / lineDur) * 100))
-            : idx < activeLyricIndex
-              ? 100
-              : 0;
+          const lineDur = Math.max(1.0, Math.min(14, nextLineTime - line.time));
+          const elapsedInLine = Math.max(0, Math.min(lineDur, currentTime - line.time));
 
           const opacityVal = !lyrics.synced
             ? 0.9
             : isActive
               ? 1
               : dist === 1
-                ? 0.56
+                ? 0.54
                 : dist === 2
-                  ? 0.34
-                  : 0.18;
-          const scaleVal = isActive ? 1.03 : dist === 1 ? 0.97 : 0.94;
+                  ? 0.32
+                  : 0.16;
           return (
-            <motion.button
+            <button
               key={`${idx}-${line.time}`}
               ref={isActive ? activeLyricRef : null}
               type="button"
@@ -295,27 +290,32 @@ export const NowPlayingPage: React.FC = () => {
                   lyricPressTimerRef.current = null;
                 }
               }}
-              animate={{
-                scale: scaleVal,
-                opacity: opacityVal,
-              }}
-              transition={{ type: "spring", stiffness: 280, damping: 26 }}
-              className={`block w-full text-left font-display leading-snug origin-left cursor-pointer hover:opacity-90 ${
-                isActive ? "text-2xl sm:text-3xl font-bold my-4" : "text-lg sm:text-xl font-semibold"
+              className={`block w-full text-left font-display leading-snug origin-left cursor-pointer hover:opacity-95 ${
+                isActive
+                  ? "lyric-fill-active text-2xl sm:text-3xl font-bold my-4"
+                  : "text-lg sm:text-xl font-semibold"
               }`}
-              style={{
-                color: isActive ? "transparent" : "var(--text-primary)",
-                backgroundImage: isActive
-                  ? `linear-gradient(90deg, ${fillActiveColor} ${linePct}%, ${fillDimColor} ${Math.min(100, linePct + 6)}%)`
-                  : undefined,
-                WebkitBackgroundClip: isActive ? "text" : undefined,
-                backgroundClip: isActive ? "text" : undefined,
-                filter: blurPx > 0 ? `blur(${blurPx}px)` : "none",
-                transition: "filter 340ms ease, background-position 120ms linear",
-              }}
+              style={
+                isActive
+                  ? ({
+                      ["--lyric-active" as string]: fillActiveColor,
+                      ["--lyric-inactive" as string]: fillDimColor,
+                      animationDuration: `${lineDur}s`,
+                      animationDelay: `-${elapsedInLine}s`,
+                      animationPlayState: isPlaying ? "running" : "paused",
+                      opacity: 1,
+                    } as React.CSSProperties)
+                  : {
+                      color: isLightSurface ? "#141413" : "#FFFFFF",
+                      opacity: opacityVal,
+                      filter: blurPx > 0 ? `blur(${blurPx}px)` : "none",
+                      transform: `translate3d(0,0,0) scale(${dist === 1 ? 0.97 : 0.94})`,
+                      transition: "opacity 280ms ease, filter 340ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)",
+                    }
+              }
             >
               {line.text || "..."}
-            </motion.button>
+            </button>
           );
         })}
       </div>
@@ -600,7 +600,7 @@ export const NowPlayingPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="flex-1 grid grid-cols-12 gap-8 xl:gap-12 items-center min-h-0">
+          <div className="relative z-10 flex-1 grid grid-cols-12 gap-8 xl:gap-12 items-center min-h-0 max-w-6xl mx-auto w-full">
             {/* Left Media: Cover / Muted Video / Rotating Vinyl CD */}
             <div className="col-span-6 flex flex-col items-center justify-center gap-6">
               {mediaMode === "video" ? (
@@ -608,7 +608,7 @@ export const NowPlayingPage: React.FC = () => {
               ) : desktopLayout === "vinyl" ? (
                 <VinylCD cover={currentTrack.cover} title={currentTrack.title} isPlaying={isPlaying} />
               ) : (
-                <div className="w-full max-w-[390px] aspect-square rounded-2xl overflow-hidden border" style={{ borderColor: "var(--border)" }}>
+                <div className="w-full max-w-[390px] aspect-square rounded-2xl overflow-hidden shadow-2xl">
                   <img
                     src={currentTrack.cover}
                     alt={currentTrack.album || currentTrack.title}
@@ -620,10 +620,32 @@ export const NowPlayingPage: React.FC = () => {
               <div className="w-full max-w-[390px] space-y-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <h1 className="font-display text-2xl font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                    <h1
+                      className="font-display text-2xl font-bold truncate"
+                      style={{
+                        color:
+                          settings.theme === "warm-paper" ||
+                          settings.theme === "pure-mist" ||
+                          settings.theme === "matcha-paper" ||
+                          settings.theme === "blush-stone"
+                            ? "#141413"
+                            : "#FFFFFF",
+                      }}
+                    >
                       {currentTrack.title}
                     </h1>
-                    <p className="text-sm truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                    <p
+                      className="text-sm font-medium truncate mt-0.5"
+                      style={{
+                        color:
+                          settings.theme === "warm-paper" ||
+                          settings.theme === "pure-mist" ||
+                          settings.theme === "matcha-paper" ||
+                          settings.theme === "blush-stone"
+                            ? "rgba(20,20,19,0.68)"
+                            : "rgba(255,255,255,0.72)",
+                      }}
+                    >
                       {currentTrack.artist}
                     </p>
                   </div>
@@ -632,7 +654,16 @@ export const NowPlayingPage: React.FC = () => {
                       type="button"
                       onClick={() => toggleLike(currentTrack)}
                       className="w-10 h-10 rounded-full flex items-center justify-center cursor-pointer"
-                      style={{ color: liked ? "var(--accent)" : "var(--text-secondary)" }}
+                      style={{
+                        color: liked
+                          ? "var(--accent)"
+                          : settings.theme === "warm-paper" ||
+                              settings.theme === "pure-mist" ||
+                              settings.theme === "matcha-paper" ||
+                              settings.theme === "blush-stone"
+                            ? "#141413"
+                            : "#FFFFFF",
+                      }}
                     >
                       <HeartIcon size={20} filled={liked} />
                     </button>
@@ -640,25 +671,53 @@ export const NowPlayingPage: React.FC = () => {
                       type="button"
                       onClick={() => setMenuOpen((o) => !o)}
                       className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
-                      style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+                      style={{
+                        borderColor:
+                          settings.theme === "warm-paper" ||
+                          settings.theme === "pure-mist" ||
+                          settings.theme === "matcha-paper" ||
+                          settings.theme === "blush-stone"
+                            ? "rgba(20,20,19,0.2)"
+                            : "rgba(255,255,255,0.22)",
+                        backgroundColor: "transparent",
+                        color:
+                          settings.theme === "warm-paper" ||
+                          settings.theme === "pure-mist" ||
+                          settings.theme === "matcha-paper" ||
+                          settings.theme === "blush-stone"
+                            ? "#141413"
+                            : "#FFFFFF",
+                      }}
                     >
                       <MoreIcon size={18} />
                     </button>
                     <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
                   </div>
                 </div>
-                {renderTransport("var(--text-primary)", "var(--text-secondary)")}
+                {renderTransport(
+                  settings.theme === "warm-paper" ||
+                    settings.theme === "pure-mist" ||
+                    settings.theme === "matcha-paper" ||
+                    settings.theme === "blush-stone"
+                    ? "#141413"
+                    : "#FFFFFF",
+                  settings.theme === "warm-paper" ||
+                    settings.theme === "pure-mist" ||
+                    settings.theme === "matcha-paper" ||
+                    settings.theme === "blush-stone"
+                    ? "rgba(20,20,19,0.68)"
+                    : "rgba(255,255,255,0.72)"
+                )}
               </div>
             </div>
 
-            {/* Right Synced Lyrics panel */}
+            {/* Right Synced Lyrics — 100% seamless transparent with CSS mask-image fade */}
             <div
-              className="col-span-6 h-[68dvh] rounded-2xl border overflow-y-auto no-scrollbar px-7 py-12"
+              className="col-span-6 h-[72dvh] overflow-y-auto no-scrollbar px-4 py-12"
               style={{
-                backgroundColor: "var(--surface)",
-                borderColor: "var(--border)",
-                maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
-                WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+                background: "transparent",
+                maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
               }}
             >
               {renderLyricsList()}
@@ -666,15 +725,16 @@ export const NowPlayingPage: React.FC = () => {
           </div>
         )}
 
-        {/* Desktop bottom media mode switcher */}
-        <div className="flex justify-center pt-5 shrink-0">
+        {/* Desktop bottom media mode switcher (hidden in Split Desktop where lyrics are already side-by-side) */}
+        {desktopLayout === "centered" && (
+        <div className="relative z-10 flex justify-center pt-5 shrink-0">
           <div
             className="inline-flex p-1 rounded-full border"
             style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
           >
             {(
               [
-                { id: "cover", label: desktopLayout === "vinyl" ? "Vinyl" : "Cover" },
+                { id: "cover", label: "Cover" },
                 { id: "lyrics", label: isId ? "Lirik" : "Lyrics" },
                 { id: "video", label: "Video" },
               ] as const
@@ -702,6 +762,7 @@ export const NowPlayingPage: React.FC = () => {
             })}
           </div>
         </div>
+        )}
       </div>
 
       {/* Mobile dim backdrop */}
