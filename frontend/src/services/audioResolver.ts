@@ -185,10 +185,65 @@ interface PipedStreamsResponse {
   }>;
 }
 
+const BAD_RESULT_KEYWORDS = [
+  "1 hour",
+  "10 hour",
+  "loop",
+  "compilation",
+  "full album",
+  "medley",
+  "mix",
+  "mashup",
+  "reaction",
+  "karaoke",
+  "slowed",
+  "reverb",
+  "sped up",
+  "nightcore",
+  "extended",
+  "cover",
+  "live",
+];
+
+function pickBestSearchCandidate<T extends { title?: string; duration?: number }>(
+  items: T[],
+  expectedTitle: string,
+  expectedDuration: number
+): T | undefined {
+  if (items.length === 0) return undefined;
+  const expTitle = expectedTitle.toLowerCase();
+  const scored = items.map((item) => {
+    const title = String(item.title || "").toLowerCase();
+    const dur = Number(item.duration || 0);
+    let score = 0;
+    for (const kw of BAD_RESULT_KEYWORDS) {
+      if (title.includes(kw) && !expTitle.includes(kw)) {
+        score -= kw === "live" || kw === "cover" ? 35 : 80;
+      }
+    }
+    if (title.includes("official audio") || title.includes("lyric")) score += 18;
+    if (expectedDuration > 30 && dur > 0) {
+      const diff = Math.abs(dur - expectedDuration);
+      if (diff <= 12) score += 60;
+      else if (diff <= 25) score += 35;
+      else if (diff <= 45) score += 10;
+      else score -= Math.min(120, diff * 0.6);
+      if (dur > expectedDuration * 1.45 + 20) score -= 100;
+    } else if (dur > 600) {
+      score -= 50;
+    }
+    return { item, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.item;
+}
+
 async function resolveViaPiped(
   query: string,
   quality: StreamQuality,
-  preferMp4: boolean
+  preferMp4: boolean,
+  expectedTitle: string,
+  expectedDuration: number
 ): Promise<{ resolved?: ResolvedAudioSource; videoId?: string }> {
   let fallbackVideoId = "";
   let fallbackDuration = 0;
@@ -197,7 +252,8 @@ async function resolveViaPiped(
     try {
       const searchUrl = `${instance}/search?q=${encodeURIComponent(query)}&filter=music_songs`;
       const search = await fetchJsonWithTimeout<PipedSearchResponse>(searchUrl);
-      const first = (search.items || []).find((i) => i.url && (i.type === "stream" || !i.type));
+      const candidates = (search.items || []).filter((i) => i.url && (i.type === "stream" || !i.type));
+      const first = pickBestSearchCandidate(candidates, expectedTitle, expectedDuration);
       const videoId = first?.url ? extractVideoIdFromUrl(first.url) : "";
       if (!videoId) continue;
 
@@ -265,6 +321,8 @@ async function resolveViaInvidious(
   query: string,
   quality: StreamQuality,
   preferMp4: boolean,
+  expectedTitle: string,
+  expectedDuration: number,
   knownVideoId?: string
 ): Promise<{ resolved?: ResolvedAudioSource; videoId?: string }> {
   let fallbackVideoId = knownVideoId || "";
@@ -277,7 +335,10 @@ async function resolveViaInvidious(
         const results = await fetchJsonWithTimeout<InvidiousSearchItem[]>(
           `${instance}/api/v1/search?q=${encodeURIComponent(query)}&type=video`
         );
-        const first = (results || []).find((i) => i.videoId);
+        const candidates = (results || [])
+          .filter((i) => i.videoId)
+          .map((i) => ({ ...i, duration: i.lengthSeconds }));
+        const first = pickBestSearchCandidate(candidates, expectedTitle, expectedDuration);
         if (!first?.videoId) continue;
         videoId = first.videoId;
         fallbackVideoId = videoId;
@@ -345,13 +406,20 @@ export async function resolveAudioSource(
 
     const query = `${track.artist} ${track.title} official audio`.trim();
 
-    const piped = await resolveViaPiped(query, quality, preferMp4);
+    const piped = await resolveViaPiped(query, quality, preferMp4, track.title, track.duration || 0);
     if (piped.resolved) {
       setInCache(cacheKey, piped.resolved);
       return piped.resolved;
     }
 
-    const invidious = await resolveViaInvidious(query, quality, preferMp4, piped.videoId);
+    const invidious = await resolveViaInvidious(
+      query,
+      quality,
+      preferMp4,
+      track.title,
+      track.duration || 0,
+      piped.videoId
+    );
     if (invidious.resolved) {
       setInCache(cacheKey, invidious.resolved);
       return invidious.resolved;

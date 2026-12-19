@@ -134,6 +134,9 @@ export async function fetchAudioStream(
     artist: track.artist,
     quality,
   });
+  if (track.duration && track.duration > 0) {
+    params.set("duration", String(Math.round(track.duration)));
+  }
   if (fresh) params.set("fresh", "1");
   const meta = await getJson<StreamResponse>(`/stream?${params.toString()}`, undefined, 15000);
   const bust = fresh ? `?t=${Date.now()}` : "";

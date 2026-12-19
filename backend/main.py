@@ -129,6 +129,7 @@ async def stream(
         pattern="^(data_saver|youtube|standard|cd|hi_res|atmos|high|m4a|mp4|preview)$",
     ),
     fresh: bool = Query(False),
+    duration: int = Query(0, ge=0),
 ) -> dict:
     try:
         result = await resolve_audio_stream(
@@ -136,6 +137,7 @@ async def stream(
             artist=artist,
             quality=quality,
             fresh=fresh,
+            expected_duration=duration,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

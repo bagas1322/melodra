@@ -93,33 +93,35 @@
 
 /* Global Liquid Glass 27 token overrides — replaces solid orange accents with calm translucent glass */
 :root[data-material="liquid"] {
-  --surface: rgba(16, 16, 18, 0.68);
-  --surface-raised: rgba(28, 28, 32, 0.76);
-  --glass-bg: rgba(16, 16, 18, 0.68);
-  --border: rgba(255, 255, 255, 0.16);
+  --surface: rgba(16, 16, 18, 0.62);
+  --surface-raised: rgba(30, 30, 35, 0.72);
+  --glass-bg: rgba(18, 18, 22, 0.58);
+  --border: rgba(255, 255, 255, 0.2);
   --accent: #f5f5f7;
   --accent-ink: #111110;
-  --pill-active-bg: rgba(255, 255, 255, 0.16);
+  --pill-active-bg: rgba(255, 255, 255, 0.2);
   --pill-active-ink: #ffffff;
-  --pill-inactive-ink: rgba(255, 255, 255, 0.55);
-  --pill-active-border: rgba(255, 255, 255, 0.28);
-  --pill-active-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.45), 0 4px 16px rgba(0, 0, 0, 0.2);
+  --pill-inactive-ink: rgba(255, 255, 255, 0.58);
+  --pill-active-border: rgba(255, 255, 255, 0.36);
+  --pill-active-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 1px 0 rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.28);
 }
 
 :root[data-theme="warm-paper"][data-material="liquid"],
 :root[data-theme="light-paper"][data-material="liquid"],
 :root[data-theme="pure-mist"][data-material="liquid"] {
-  --surface: rgba(255, 255, 255, 0.68);
-  --surface-raised: rgba(255, 255, 255, 0.82);
-  --glass-bg: rgba(255, 255, 255, 0.68);
-  --border: rgba(24, 24, 22, 0.12);
+  --surface: rgba(255, 255, 255, 0.74);
+  --surface-raised: rgba(255, 255, 255, 0.9);
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --border: rgba(255, 255, 255, 0.8);
   --accent: #18181b;
-  --accent-ink: #f8f8fa;
-  --pill-active-bg: rgba(255, 255, 255, 0.65);
-  --pill-active-ink: #111110;
-  --pill-inactive-ink: rgba(17, 17, 16, 0.52);
-  --pill-active-border: rgba(255, 255, 255, 0.78);
-  --pill-active-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.08);
+  --accent-ink: #ffffff;
+  --text-primary: #141416;
+  --text-secondary: #52525b;
+  --pill-active-bg: rgba(255, 255, 255, 0.82);
+  --pill-active-ink: #111113;
+  --pill-inactive-ink: rgba(20, 20, 22, 0.55);
+  --pill-active-border: rgba(255, 255, 255, 0.95);
+  --pill-active-shadow: inset 0 1.5px 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 1px 0 rgba(0, 0, 0, 0.05), 0 6px 18px rgba(0, 0, 0, 0.1);
 }
 
 .active-glass-pill {
@@ -129,8 +131,38 @@
 }
 
 [data-material="liquid"] .active-glass-pill {
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+}
+
+[data-material="liquid"] .liquid-lens-active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.18),
+    0 10px 28px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
+}
+
+[data-theme="warm-paper"][data-material="liquid"] .liquid-lens-active,
+[data-theme="light-paper"][data-material="liquid"] .liquid-lens-active,
+[data-theme="pure-mist"][data-material="liquid"] .liquid-lens-active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.74) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 1);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.06),
+    0 10px 26px rgba(0, 0, 0, 0.14);
 }
 
 [data-font="sans"] {
@@ -247,10 +279,13 @@ input[type="search"]::-webkit-search-decoration {
 [data-material="liquid"] .melodra-glass,
 [data-material="liquid"] .liquid-surface,
 [data-material="liquid"] [style*="var(--surface)"] {
-  background-color: var(--glass-bg, rgba(16, 16, 18, 0.68));
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.22), 0 12px 32px rgba(0, 0, 0, 0.32);
+  background-color: var(--glass-bg, rgba(18, 18, 22, 0.58));
+  backdrop-filter: blur(36px) saturate(200%);
+  -webkit-backdrop-filter: blur(36px) saturate(200%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
+    0 12px 34px rgba(0, 0, 0, 0.3);
 }
 
 [data-theme="warm-paper"][data-material="liquid"] .melodra-glass,
@@ -262,8 +297,11 @@ input[type="search"]::-webkit-search-decoration {
 [data-theme="pure-mist"][data-material="liquid"] .melodra-glass,
 [data-theme="pure-mist"][data-material="liquid"] .liquid-surface,
 [data-theme="pure-mist"][data-material="liquid"] [style*="var(--surface)"] {
-  background-color: var(--glass-bg, rgba(255, 255, 255, 0.68));
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.85), 0 10px 28px rgba(0, 0, 0, 0.1);
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.62));
+  box-shadow:
+    inset 0 1.5px 0 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.04),
+    0 10px 30px rgba(0, 0, 0, 0.08);
 }
 
 /* Keep solid inner buttons/track items free of redundant heavy outer shadow */

@@ -60,9 +60,106 @@ def _get_cookies_file() -> str | None:
         return None
 
 
-def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any] | None:
+_BAD_TITLE_WORDS = (
+    "1 hour",
+    "10 hour",
+    "loop",
+    "compilation",
+    "full album",
+    "medley",
+    "mix",
+    "mashup",
+    "reaction",
+    "karaoke",
+    "slowed",
+    "reverb",
+    "sped up",
+    "nightcore",
+    "extended",
+    "tutorial",
+    "instrumental",
+)
+
+
+def _score_candidate(entry: dict[str, Any], expected_title: str, expected_duration: int) -> float:
+    title = str(entry.get("title") or "").lower()
+    exp_lower = expected_title.lower()
+    dur = int(entry.get("duration") or 0)
+    score = 0.0
+
+    # Penalize compilations/loops/slowed/karaoke unless the requested song title contains them.
+    for word in _BAD_TITLE_WORDS:
+        if word in title and word not in exp_lower:
+            score -= 80.0
+    if "official audio" in title or "official lyric" in title or "topic" in str(entry.get("channel") or "").lower():
+        score += 18.0
+    if "live" in title and "live" not in exp_lower:
+        score -= 35.0
+    if "cover" in title and "cover" not in exp_lower:
+        score -= 35.0
+
+    # Strongly reward duration close to catalog duration so a 5-min track never picks a 10-min video.
+    if expected_duration > 30 and dur > 0:
+        diff = abs(dur - expected_duration)
+        if diff <= 12:
+            score += 60.0
+        elif diff <= 25:
+            score += 35.0
+        elif diff <= 45:
+            score += 10.0
+        else:
+            score -= min(120.0, diff * 0.6)
+        if dur > expected_duration * 1.45 + 20:
+            score -= 100.0
+    elif dur > 600 and expected_duration == 0:
+        # Even without expected duration, avoid picking >10-minute videos for regular songs.
+        score -= 50.0
+
+    return score
+
+
+def _pick_best_video_url(query: str, expected_title: str, expected_duration: int, cookies_file: str | None) -> str | None:
+    flat_opts: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "extract_flat": True,
+        "skip_download": True,
+        "socket_timeout": 8,
+        "cachedir": False,
+        "nocheckcertificate": True,
+    }
+    if cookies_file:
+        flat_opts["cookiefile"] = cookies_file
+    try:
+        with yt_dlp.YoutubeDL(flat_opts) as ydl:
+            info = ydl.extract_info(f"ytsearch6:{query}", download=False)
+            entries = (info or {}).get("entries") or []
+            ranked = sorted(
+                [e for e in entries if e and (e.get("id") or e.get("url"))],
+                key=lambda e: _score_candidate(e, expected_title, expected_duration),
+                reverse=True,
+            )
+            if ranked:
+                best = ranked[0]
+                vid = str(best.get("id") or "")
+                if vid and len(vid) == 11:
+                    return f"https://www.youtube.com/watch?v={vid}"
+                return str(best.get("url") or "")
+    except Exception as exc:
+        logger.warning("yt-dlp flat candidate search failed for %r: %s", query, exc)
+    return None
+
+
+def _extract_audio_sync(
+    query: str,
+    quality: str = "standard",
+    expected_title: str = "",
+    expected_duration: int = 0,
+) -> dict[str, Any] | None:
     fmt = QUALITY_FORMAT_MAP.get(quality, QUALITY_FORMAT_MAP["standard"])
     cookies_file = _get_cookies_file()
+    target_url = _pick_best_video_url(query, expected_title, expected_duration, cookies_file) or f"ytsearch1:{query}"
     base_opts: dict[str, Any] = {
         "format": fmt,
         "quiet": True,
@@ -103,7 +200,7 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
     for opts in profiles:
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(f"ytsearch1:{query}", download=False)
+                info = ydl.extract_info(target_url, download=False)
                 if not info:
                     continue
                 entries = info.get("entries")
@@ -221,11 +318,12 @@ async def resolve_audio_stream(
     artist: str,
     quality: str = "standard",
     fresh: bool = False,
+    expected_duration: int = 0,
 ) -> dict[str, Any] | None:
     if quality == "preview":
         return await _fallback_preview(title, artist)
 
-    key = make_key("audio_v2", artist, title, quality)
+    key = make_key("audio_v3", artist, title, quality, str(expected_duration // 10 if expected_duration else 0))
     if not fresh:
         cached = _stream_cache.get(key)
         if cached:
@@ -242,7 +340,13 @@ async def resolve_audio_stream(
         ]
         for query in candidates:
             try:
-                result = await asyncio.to_thread(_extract_audio_sync, query, quality)
+                result = await asyncio.to_thread(
+                    _extract_audio_sync,
+                    query,
+                    quality,
+                    title,
+                    expected_duration,
+                )
                 if result:
                     result["isPreview"] = False
                     result["trackTitle"] = title

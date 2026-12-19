@@ -16,6 +16,10 @@ export const FloatingPillNav: React.FC = () => {
   const navigate = useNavigate();
   const { currentTrack, isPlaying, togglePlay, settings, currentTime, duration } = useMelodra();
   const [collapsed, setCollapsed] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [lensPct, setLensPct] = useState<number | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
   const lastScrollY = useRef(0);
 
   useEffect(() => {
@@ -37,8 +41,63 @@ export const FloatingPillNav: React.FC = () => {
 
   const activeItem =
     NAV_ITEMS.find((item) => location.pathname.startsWith(item.path)) || NAV_ITEMS[0];
+  const activeIdx = Math.max(
+    0,
+    NAV_ITEMS.findIndex((item) => location.pathname.startsWith(item.path))
+  );
   const ActiveIcon = activeItem.Icon;
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const tabCount = NAV_ITEMS.length;
+  const visualIdx = dragging && hoverIdx !== null ? hoverIdx : activeIdx;
+  const lensLeftPct =
+    dragging && lensPct !== null
+      ? Math.max(0, Math.min(100 - 100 / tabCount, lensPct - 50 / tabCount))
+      : (activeIdx * 100) / tabCount;
+
+  const updatePointerLens = (clientX: number) => {
+    const el = navRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const innerPad = 8;
+    const usableW = Math.max(1, rect.width - innerPad * 2);
+    const relX = Math.max(0, Math.min(usableW, clientX - rect.left - innerPad));
+    const pct = (relX / usableW) * 100;
+    const idx = Math.max(0, Math.min(tabCount - 1, Math.floor((relX / usableW) * tabCount)));
+    setLensPct(pct);
+    setHoverIdx(idx);
+  };
+
+  const handleNavPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    setDragging(true);
+    updatePointerLens(e.clientX);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable.
+    }
+  };
+
+  const handleNavPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragging) return;
+    updatePointerLens(e.clientX);
+  };
+
+  const handleNavPointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragging) return;
+    const targetIdx = hoverIdx !== null ? hoverIdx : activeIdx;
+    setDragging(false);
+    setLensPct(null);
+    setHoverIdx(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore.
+    }
+    const dest = NAV_ITEMS[targetIdx];
+    if (dest && dest.path !== location.pathname) {
+      navigate(dest.path);
+    }
+  };
 
   return (
     <div
@@ -108,49 +167,70 @@ export const FloatingPillNav: React.FC = () => {
         <AnimatePresence mode="wait" initial={false}>
           {!collapsed ? (
             <motion.nav
+              ref={navRef}
               key="expanded-pill"
               initial={{ opacity: 0, scale: 0.97, y: 6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 6 }}
               transition={{ type: "spring", stiffness: 420, damping: 34 }}
               aria-label="Navigasi utama"
-              className="w-full h-16 rounded-full border px-2 flex items-center justify-between melodra-glass liquid-surface"
+              onPointerDown={handleNavPointerDown}
+              onPointerMove={handleNavPointerMove}
+              onPointerUp={handleNavPointerEnd}
+              onPointerCancel={handleNavPointerEnd}
+              className="relative w-full h-16 rounded-full border p-2 flex items-center justify-between melodra-glass liquid-surface touch-none select-none"
               style={{
                 backgroundColor: "var(--glass-bg, var(--surface))",
                 borderColor: "var(--border)",
-                boxShadow: "0 10px 26px rgba(0, 0, 0, 0.32)",
-                backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
-                WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
+                boxShadow: "0 12px 30px rgba(0, 0, 0, 0.22)",
+                backdropFilter: settings.materialStyle === "liquid" ? "blur(36px) saturate(200%)" : undefined,
+                WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(36px) saturate(200%)" : undefined,
               }}
             >
-              {NAV_ITEMS.map(({ path, labelId, labelEn, Icon }) => {
-                const isActive = location.pathname.startsWith(path);
+              {/* Draggable Apple Liquid Glass Lens */}
+              <motion.span
+                aria-hidden="true"
+                animate={{
+                  scale: dragging ? 1.09 : 1,
+                }}
+                transition={
+                  dragging
+                    ? { type: "tween", duration: 0.05, ease: "linear" }
+                    : { type: "spring", stiffness: 380, damping: 26, mass: 0.8 }
+                }
+                className={`pointer-events-none absolute top-2 bottom-2 rounded-full ${
+                  dragging ? "liquid-lens-active active-glass-pill" : "active-glass-pill"
+                }`}
+                style={{
+                  width: `calc((100% - 16px) / ${tabCount})`,
+                  left: `calc(8px + ((100% - 16px) * ${lensLeftPct / 100}))`,
+                  transition: dragging ? "left 30ms linear" : "left 280ms cubic-bezier(0.22, 1, 0.36, 1)",
+                }}
+              />
+
+              {NAV_ITEMS.map(({ path, labelId, labelEn, Icon }, idx) => {
+                const isActive = idx === visualIdx;
                 return (
-                  <motion.button
+                  <button
                     key={path}
                     type="button"
-                    whileTap={{ scale: 0.94 }}
-                    onClick={() => navigate(path)}
-                    aria-current={isActive ? "page" : undefined}
-                    className="relative flex-1 min-w-[44px] h-12 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigate(path);
+                    }}
+                    aria-current={idx === activeIdx ? "page" : undefined}
+                    className="relative z-10 flex-1 min-w-[44px] h-12 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
                     style={{
-                      color: isActive ? "var(--pill-active-ink, var(--accent-ink))" : "var(--pill-inactive-ink, var(--text-secondary))",
+                      color: isActive
+                        ? "var(--pill-active-ink, var(--accent-ink))"
+                        : "var(--pill-inactive-ink, var(--text-secondary))",
                     }}
                   >
-                    {isActive && (
-                      <motion.span
-                        layoutId="nav-active-pill"
-                        transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.85 }}
-                        className="absolute inset-0 rounded-full active-glass-pill"
-                      />
-                    )}
-                    <span className="relative z-10 flex flex-col items-center gap-0.5">
-                      <Icon size={18} />
-                      <span className="text-[11px] font-medium leading-none">
-                        {settings.language === "id" ? labelId : labelEn}
-                      </span>
+                    <Icon size={18} />
+                    <span className="text-[11px] font-medium leading-none">
+                      {settings.language === "id" ? labelId : labelEn}
                     </span>
-                  </motion.button>
+                  </button>
                 );
               })}
             </motion.nav>
