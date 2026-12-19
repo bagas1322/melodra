@@ -156,15 +156,15 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track, anch
           ? `${Math.max(1, Math.ceil((sleepTimer.endsAt - Date.now()) / 60000))}m`
           : "Aktif";
 
-  const surfaceBg = isLight ? "rgba(252, 251, 249, 0.8)" : "rgba(24, 24, 27, 0.78)";
-  const tileBg = isLight ? "rgba(0, 0, 0, 0.05)" : "rgba(255, 255, 255, 0.09)";
-  const borderCol = isLight ? "rgba(255, 255, 255, 0.55)" : "rgba(255, 255, 255, 0.16)";
-  const dividerCol = isLight ? "rgba(0, 0, 0, 0.08)" : "rgba(255, 255, 255, 0.1)";
-  const inkPrimary = isLight ? "#141413" : "#F5F5F4";
-  const inkSecondary = isLight ? "rgba(20, 20, 19, 0.62)" : "rgba(245, 245, 244, 0.65)";
+  const surfaceBg = isLight ? "rgba(252, 252, 254, 0.88)" : "rgba(24, 24, 28, 0.88)";
+  const tileBg = isLight ? "rgba(15, 23, 42, 0.06)" : "rgba(255, 255, 255, 0.1)";
+  const borderCol = isLight ? "rgba(255, 255, 255, 0.9)" : "rgba(255, 255, 255, 0.18)";
+  const dividerCol = isLight ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.1)";
+  const inkPrimary = isLight ? "#141416" : "#F5F5F4";
+  const inkSecondary = isLight ? "rgba(20, 20, 22, 0.62)" : "rgba(245, 245, 244, 0.65)";
 
   const rowClass =
-    "w-full text-left px-3.5 py-2.5 text-[14px] font-medium flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.97] transition-transform hover:bg-black/5 dark:hover:bg-white/5";
+    "w-full text-left px-3 py-2 text-[13.5px] font-medium flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.97] transition-transform rounded-xl hover:bg-black/5";
 
   const content = (
     <AnimatePresence>
@@ -191,7 +191,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track, anch
             transition={{ type: "spring", stiffness: 420, damping: 28 }}
             role="menu"
             aria-label={isId ? "Menu lagu" : "Track options"}
-            className={`fixed z-[100] w-[262px] max-h-[70dvh] overflow-y-auto no-scrollbar rounded-[22px] p-1.5 liquid-glass-surface ${
+            className={`fixed z-[100] w-[264px] max-h-[min(82dvh,560px)] overflow-y-auto no-scrollbar rounded-[22px] p-1.5 ${
               popoverPos ? "" : "left-1/2 -translate-x-1/2 bottom-24"
             }`}
             style={{
@@ -203,6 +203,12 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track, anch
                     transformOrigin: popoverPos.transformOrigin,
                   }
                 : { transformOrigin: "bottom center" }),
+              backgroundColor: surfaceBg,
+              backdropFilter: "blur(36px) saturate(190%)",
+              WebkitBackdropFilter: "blur(36px) saturate(190%)",
+              border: `1px solid ${borderCol}`,
+              boxShadow:
+                "inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 22px 58px rgba(0, 0, 0, 0.28), 0 4px 14px rgba(0, 0, 0, 0.1)",
               color: inkPrimary,
             }}
           >
