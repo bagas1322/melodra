@@ -2,19 +2,75 @@ import { GroupedSearchResults, LyricsPayload, StreamQuality, Track } from "../ty
 
 const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) || "/api").replace(/\/+$/, "");
 
-async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, { signal });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body?.detail) detail = `${detail}: ${body.detail}`;
-    } catch {
-      // Response body may be plain text or empty.
-    }
-    throw new Error(detail);
+const CATALOG_CACHE_PREFIX = "melodra_cat_v1:";
+const CATALOG_CACHE_TTL_MS = 15 * 60 * 1000;
+const memoryCatalogCache = new Map<string, { data: unknown; ts: number }>();
+
+function readCatalogCache<T>(key: string): T | null {
+  const mem = memoryCatalogCache.get(key);
+  if (mem && Date.now() - mem.ts < CATALOG_CACHE_TTL_MS) {
+    return mem.data as T;
   }
-  return (await res.json()) as T;
+  try {
+    const raw = localStorage.getItem(CATALOG_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data: T; ts: number };
+    if (!parsed || typeof parsed.ts !== "number") return null;
+    memoryCatalogCache.set(key, parsed);
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeCatalogCache<T>(key: string, data: T): void {
+  const entry = { data, ts: Date.now() };
+  memoryCatalogCache.set(key, entry);
+  try {
+    localStorage.setItem(CATALOG_CACHE_PREFIX + key, JSON.stringify(entry));
+  } catch {
+    // Ignore quota errors.
+  }
+}
+
+async function getJson<T>(path: string, signal?: AbortSignal, timeoutMs = 10000): Promise<T> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${API_BASE}${path}`, { signal: controller.signal });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const body = (await res.json()) as { detail?: string };
+        if (body?.detail) detail = `${detail}: ${body.detail}`;
+      } catch {
+        // Response body may be plain text or empty.
+      }
+      throw new Error(detail);
+    }
+    return (await res.json()) as T;
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function getCachedJson<T>(path: string, timeoutMs = 10000): Promise<T> {
+  const cached = readCatalogCache<T>(path);
+  if (cached) {
+    // Refresh in background (stale-while-revalidate) so UI renders instantly in 0ms.
+    void getJson<T>(path, undefined, timeoutMs)
+      .then((fresh) => writeCatalogCache(path, fresh))
+      .catch(() => {
+        // Keep stale cached data if network is slow.
+      });
+    return cached;
+  }
+  const fresh = await getJson<T>(path, undefined, timeoutMs);
+  writeCatalogCache(path, fresh);
+  return fresh;
 }
 
 export async function searchCatalogGrouped(
@@ -43,12 +99,14 @@ export async function searchTracks(query: string, limit = 20, signal?: AbortSign
 }
 
 export async function fetchCharts(region: "id" | "global", limit = 12): Promise<Track[]> {
-  const data = await getJson<{ tracks: Track[] }>(`/charts?region=${region}&limit=${limit}`);
+  const path = `/charts?region=${region}&limit=${limit}`;
+  const data = await getCachedJson<{ tracks: Track[] }>(path, 12000);
   return data.tracks || [];
 }
 
 export async function fetchGenreTracks(slug: string, limit = 12): Promise<Track[]> {
-  const data = await getJson<{ tracks: Track[] }>(`/genre/${encodeURIComponent(slug)}?limit=${limit}`);
+  const path = `/genre/${encodeURIComponent(slug)}?limit=${limit}`;
+  const data = await getCachedJson<{ tracks: Track[] }>(path, 12000);
   return data.tracks || [];
 }
 
@@ -77,7 +135,7 @@ export async function fetchAudioStream(
     quality,
   });
   if (fresh) params.set("fresh", "1");
-  const meta = await getJson<StreamResponse>(`/stream?${params.toString()}`);
+  const meta = await getJson<StreamResponse>(`/stream?${params.toString()}`, undefined, 15000);
   const bust = fresh ? `?t=${Date.now()}` : "";
   // Prefer short cached key route (/api/audio/<key>) over a 1.4KB signed query string.
   const proxyUrl = meta.cacheKey
@@ -160,15 +218,15 @@ export interface ArtistDetail {
 }
 
 export async function fetchAlbumDetail(id: string): Promise<AlbumDetail> {
-  return getJson<AlbumDetail>(`/album/${encodeURIComponent(id)}`);
+  return getCachedJson<AlbumDetail>(`/album/${encodeURIComponent(id)}`, 12000);
 }
 
 export async function fetchPlaylistDetail(id: string): Promise<PlaylistDetail> {
-  return getJson<PlaylistDetail>(`/playlist/${encodeURIComponent(id)}`);
+  return getCachedJson<PlaylistDetail>(`/playlist/${encodeURIComponent(id)}`, 12000);
 }
 
 export async function fetchArtistDetail(id: string): Promise<ArtistDetail> {
-  return getJson<ArtistDetail>(`/artist/${encodeURIComponent(id)}`);
+  return getCachedJson<ArtistDetail>(`/artist/${encodeURIComponent(id)}`, 12000);
 }
 
 export async function clearBackendCache(): Promise<number> {
