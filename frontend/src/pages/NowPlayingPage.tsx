@@ -273,14 +273,19 @@ export const NowPlayingPage: React.FC = () => {
         </div>
       );
     }
+    const isPeeking = scope === "desktop" ? isDesktopUserScrolling : isMobileUserScrolling;
+
     return (
       <div
-        className={compact ? "space-y-4" : "space-y-5"}
-        style={{ paddingTop: "10vh", paddingBottom: "32vh" }}
+        className={
+          compact
+            ? "space-y-5 pt-[10vh] pb-[28vh]"
+            : "space-y-6 pt-[14vh] pb-[32vh] lg:pt-[16vh] lg:pb-[36vh]"
+        }
       >
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
-          const isPast = lyrics.synced && idx < activeLyricIndex;
+          const distance = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
           const forceWhiteLyrics = scope === "desktop";
           const isLightSurface =
             !forceWhiteLyrics &&
@@ -299,84 +304,128 @@ export const NowPlayingPage: React.FC = () => {
                 : line.time + 4;
           const lineDur = Math.max(1.0, Math.min(14, nextLineTime - line.time));
           const elapsedInLine = Math.max(0, Math.min(lineDur, currentTime - line.time));
+          const isInstrumentalGap =
+            lyrics.synced &&
+            isActive &&
+            nextLineTime - line.time > 6.5 &&
+            elapsedInLine / lineDur > 0.65;
 
-          // 3-tier contrast: past (0.40), active (1.0), upcoming (0.80)
-          const opacityVal = !lyrics.synced
-            ? 0.9
-            : isActive
+          const baseOpacity = !lyrics.synced
+            ? 0.88
+            : distance === 0
               ? 1
-              : isPast
-                ? 0.4
-                : 0.8;
-          const blurPx = 0;
-          const scaleVal = isActive ? 1.03 : 1;
+              : distance === 1
+                ? 0.48
+                : distance === 2
+                  ? 0.3
+                  : 0.16;
+          const baseBlurPx = !lyrics.synced
+            ? 0
+            : distance === 0
+              ? 0
+              : distance === 1
+                ? 1
+                : distance === 2
+                  ? 2.2
+                  : 3.5;
+          const scaleVal =
+            distance === 0 ? 1.03 : distance === 1 ? 1 : distance === 2 ? 0.99 : 0.98;
+
+          const opacityVal = !isActive && isPeeking ? 0.85 : baseOpacity;
+          const blurPx = !isActive && isPeeking ? 0 : baseBlurPx;
+
           return (
-            <button
-              key={`${idx}-${line.time}`}
-              data-lyric-active={isActive ? "true" : "false"}
-              ref={(node) => {
-                if (scope === "desktop") setDesktopLineRef(idx, node);
-                else setMobileLineRef(idx, node);
-                if (isActive) activeLyricRef.current = node;
-              }}
-              type="button"
-              onClick={() => {
-                if (lyrics.synced) {
-                  seek(line.time);
-                  if (scope === "desktop") resumeDesktopLyrics(idx);
-                  else resumeMobileLyrics(idx);
+            <div key={`${idx}-${line.time}`} className="w-full">
+              <button
+                data-lyric-active={isActive ? "true" : "false"}
+                ref={(node) => {
+                  if (scope === "desktop") setDesktopLineRef(idx, node);
+                  else setMobileLineRef(idx, node);
+                  if (isActive) activeLyricRef.current = node;
+                }}
+                type="button"
+                onClick={() => {
+                  if (lyrics.synced) {
+                    seek(line.time);
+                    if (scope === "desktop") resumeDesktopLyrics(idx);
+                    else resumeMobileLyrics(idx);
+                  }
+                }}
+                onDoubleClick={() => {
+                  if (line.text?.trim()) {
+                    navigate(`/share-lyrics?line=${encodeURIComponent(line.text.trim())}`);
+                  }
+                }}
+                onTouchStart={() => {
+                  if (!line.text?.trim()) return;
+                  if (lyricPressTimerRef.current) window.clearTimeout(lyricPressTimerRef.current);
+                  lyricPressTimerRef.current = window.setTimeout(() => {
+                    navigate(`/share-lyrics?line=${encodeURIComponent(line.text.trim())}`);
+                  }, 520);
+                }}
+                onTouchEnd={() => {
+                  if (lyricPressTimerRef.current) {
+                    window.clearTimeout(lyricPressTimerRef.current);
+                    lyricPressTimerRef.current = null;
+                  }
+                }}
+                onTouchMove={() => {
+                  if (lyricPressTimerRef.current) {
+                    window.clearTimeout(lyricPressTimerRef.current);
+                    lyricPressTimerRef.current = null;
+                  }
+                }}
+                className={`lyric-line-item block w-full text-left font-bold leading-[1.25] tracking-tight origin-left cursor-pointer ${
+                  isActive
+                    ? "lyric-fill-active text-2xl sm:text-3xl lg:text-4xl my-2"
+                    : "text-2xl sm:text-3xl lg:text-[2.1rem]"
+                }`}
+                style={
+                  isActive
+                    ? ({
+                        fontFamily: "'DM Sans', system-ui, sans-serif",
+                        ["--lyric-active" as string]: fillActiveColor,
+                        ["--lyric-inactive" as string]: fillDimColor,
+                        animationDuration: `${lineDur}s`,
+                        animationDelay: `-${elapsedInLine}s`,
+                        animationPlayState: isPlaying ? "running" : "paused",
+                        opacity: 1,
+                        filter: isLightSurface ? "none" : undefined,
+                      } as React.CSSProperties)
+                    : {
+                        fontFamily: "'DM Sans', system-ui, sans-serif",
+                        color: isLightSurface ? "#111110" : "#FFFFFF",
+                        opacity: opacityVal,
+                        filter: blurPx > 0 ? `blur(${blurPx}px)` : "blur(0px)",
+                        transform: `translate3d(0,0,0) scale(${scaleVal})`,
+                        transition:
+                          "opacity 380ms ease, filter 420ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
+                      }
                 }
-              }}
-              onDoubleClick={() => {
-                if (line.text?.trim()) {
-                  navigate(`/share-lyrics?line=${encodeURIComponent(line.text.trim())}`);
-                }
-              }}
-              onTouchStart={() => {
-                if (!line.text?.trim()) return;
-                if (lyricPressTimerRef.current) window.clearTimeout(lyricPressTimerRef.current);
-                lyricPressTimerRef.current = window.setTimeout(() => {
-                  navigate(`/share-lyrics?line=${encodeURIComponent(line.text.trim())}`);
-                }, 520);
-              }}
-              onTouchEnd={() => {
-                if (lyricPressTimerRef.current) {
-                  window.clearTimeout(lyricPressTimerRef.current);
-                  lyricPressTimerRef.current = null;
-                }
-              }}
-              onTouchMove={() => {
-                if (lyricPressTimerRef.current) {
-                  window.clearTimeout(lyricPressTimerRef.current);
-                  lyricPressTimerRef.current = null;
-                }
-              }}
-              className={`block w-full text-left font-display font-bold leading-[1.22] tracking-[-0.018em] origin-left cursor-pointer hover:underline hover:opacity-100 transition-opacity duration-200 ${
-                isActive
-                  ? "lyric-fill-active text-[1.65rem] sm:text-[2.1rem] my-2"
-                  : "text-[1.35rem] sm:text-[1.7rem]"
-              }`}
-              style={
-                isActive
-                  ? ({
-                      ["--lyric-active" as string]: fillActiveColor,
-                      ["--lyric-inactive" as string]: fillDimColor,
-                      animationDuration: `${lineDur}s`,
-                      animationDelay: `-${elapsedInLine}s`,
-                      animationPlayState: isPlaying ? "running" : "paused",
-                      opacity: 1,
-                    } as React.CSSProperties)
-                  : {
-                      color: isLightSurface ? "#111110" : "#FFFFFF",
-                      opacity: opacityVal,
-                      filter: blurPx > 0 ? `blur(${blurPx}px)` : "none",
-                      transform: `translate3d(0,0,0) scale(${scaleVal})`,
-                      transition: "opacity 360ms ease, filter 400ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-                    }
-              }
-            >
-              {line.text || "..."}
-            </button>
+              >
+                {line.text || "..."}
+              </button>
+              {isInstrumentalGap && (
+                <div
+                  className="flex items-center gap-2 pt-4 pb-1 pl-0.5"
+                  aria-label={isId ? "Jeda instrumental" : "Instrumental break"}
+                >
+                  {[0, 0.2, 0.4].map((delay, dotIdx) => (
+                    <span
+                      key={dotIdx}
+                      className="lyric-inst-dot w-2.5 h-2.5 rounded-full"
+                      style={{
+                        backgroundColor: isLightSurface
+                          ? "rgba(17,17,16,0.72)"
+                          : "rgba(255,255,255,0.88)",
+                        animationDelay: `${delay}s`,
+                        animationPlayState: isPlaying ? "running" : "paused",
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           );
         })}
       </div>
