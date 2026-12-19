@@ -135,13 +135,32 @@ export const NowPlayingPage: React.FC = () => {
     return idx;
   }, [lyrics, currentTime]);
 
+  const isDesktopViewport =
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true;
+
   const {
-    containerRef: lyricsContainerRef,
-    setLineRef,
-    userScrolling: isUserScrollingLyrics,
-    handleUserScrollIntent,
-    resumeAndScroll: resumeLyricsAutoScroll,
-  } = useAutoScrollLyrics(currentTrack?.id, activeLyricIndex, Boolean(lyrics?.synced));
+    containerRef: desktopLyricsRef,
+    setLineRef: setDesktopLineRef,
+    userScrolling: isDesktopUserScrolling,
+    handleUserScrollIntent: handleDesktopScrollIntent,
+    resumeAndScroll: resumeDesktopLyrics,
+  } = useAutoScrollLyrics(
+    currentTrack?.id,
+    activeLyricIndex,
+    Boolean(lyrics?.synced) && isDesktopViewport
+  );
+
+  const {
+    containerRef: mobileLyricsRef,
+    setLineRef: setMobileLineRef,
+    userScrolling: isMobileUserScrolling,
+    handleUserScrollIntent: handleMobileScrollIntent,
+    resumeAndScroll: resumeMobileLyrics,
+  } = useAutoScrollLyrics(
+    currentTrack?.id,
+    activeLyricIndex,
+    Boolean(lyrics?.synced) && !isDesktopViewport && mediaMode === "lyrics"
+  );
 
   if (!currentTrack) {
     return (
@@ -213,7 +232,7 @@ export const NowPlayingPage: React.FC = () => {
     );
   };
 
-  const renderLyricsList = (compact = false) => {
+  const renderLyricsList = (compact = false, scope: "desktop" | "mobile" = "desktop") => {
     if (isLoadingLyrics) {
       return <LoadingState label={isId ? "Mengambil lirik..." : "Loading lyrics..."} />;
     }
@@ -276,14 +295,16 @@ export const NowPlayingPage: React.FC = () => {
             <button
               key={`${idx}-${line.time}`}
               ref={(node) => {
-                setLineRef(idx, node);
+                if (scope === "desktop") setDesktopLineRef(idx, node);
+                else setMobileLineRef(idx, node);
                 if (isActive) activeLyricRef.current = node;
               }}
               type="button"
               onClick={() => {
                 if (lyrics.synced) {
                   seek(line.time);
-                  resumeLyricsAutoScroll();
+                  if (scope === "desktop") resumeDesktopLyrics(idx);
+                  else resumeMobileLyrics(idx);
                 }
               }}
               onDoubleClick={() => {
@@ -734,27 +755,27 @@ export const NowPlayingPage: React.FC = () => {
             {/* Right Synced Lyrics — 100% seamless transparent with CSS mask-image fade */}
             <div className="relative col-span-6 h-[72dvh]">
               <div
-                ref={lyricsContainerRef}
-                onWheel={handleUserScrollIntent}
-                onTouchMove={handleUserScrollIntent}
-                className="w-full h-full overflow-y-auto no-scrollbar px-4 py-16"
+                ref={desktopLyricsRef}
+                onWheel={handleDesktopScrollIntent}
+                onTouchMove={handleDesktopScrollIntent}
+                className="relative w-full h-full overflow-y-auto no-scrollbar px-4 py-16"
                 style={{
                   background: "transparent",
                   maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
                   WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
                 }}
               >
-                {renderLyricsList()}
+                {renderLyricsList(false, "desktop")}
               </div>
 
               <AnimatePresence>
-                {isUserScrollingLyrics && lyrics?.synced && (
+                {isDesktopUserScrolling && lyrics?.synced && (
                   <motion.button
                     type="button"
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 8 }}
-                    onClick={resumeLyricsAutoScroll}
+                    onClick={() => resumeDesktopLyrics()}
                     className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs font-bold shadow-lg cursor-pointer"
                     style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                   >
@@ -1163,27 +1184,27 @@ export const NowPlayingPage: React.FC = () => {
                 className="relative h-full w-full"
               >
                 <div
-                  ref={lyricsContainerRef}
-                  onWheel={handleUserScrollIntent}
-                  onTouchMove={handleUserScrollIntent}
-                  className="h-full w-full overflow-y-auto no-scrollbar px-6 py-16"
+                  ref={mobileLyricsRef}
+                  onWheel={handleMobileScrollIntent}
+                  onTouchMove={handleMobileScrollIntent}
+                  className="relative h-full w-full overflow-y-auto no-scrollbar px-6 py-16"
                   style={{
                     background: "transparent",
                     maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
                     WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
                   }}
                 >
-                  {renderLyricsList()}
+                  {renderLyricsList(false, "mobile")}
                 </div>
 
                 <AnimatePresence>
-                  {isUserScrollingLyrics && lyrics?.synced && (
+                  {isMobileUserScrolling && lyrics?.synced && (
                     <motion.button
                       type="button"
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 8 }}
-                      onClick={resumeLyricsAutoScroll}
+                      onClick={() => resumeMobileLyrics()}
                       className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs font-bold shadow-lg cursor-pointer"
                       style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                     >
