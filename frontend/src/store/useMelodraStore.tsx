@@ -616,16 +616,21 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       onTimeUpdate: (time, total) => {
         if (activePlaybackSourceRef.current !== "iframe") return;
         setCurrentTime(time);
-        if (Number.isFinite(total) && total > 0) setDuration(total);
+        if (Number.isFinite(total) && total > 0) {
+          setDuration(total);
+          audioEngine.setMediaPositionState(total, time);
+        }
       },
       onPlay: () => {
         if (activePlaybackSourceRef.current !== "iframe") return;
         audioEngine.pause();
         setIsPlaying(true);
+        audioEngine.setMediaPlaybackState("playing");
       },
       onPause: () => {
         if (activePlaybackSourceRef.current !== "iframe") return;
         setIsPlaying(false);
+        audioEngine.setMediaPlaybackState("paused");
       },
       onEnded: () => {
         if (activePlaybackSourceRef.current !== "iframe") return;
@@ -771,12 +776,22 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     audioEngine.updateMediaSession(currentTrack, {
       onPlay: () => {
-        void audioEngine.play();
+        if (activePlaybackSourceRef.current === "iframe") {
+          youtubeIframeEngine.play();
+        } else {
+          void audioEngine.play();
+        }
         setIsPlaying(true);
+        audioEngine.setMediaPlaybackState("playing");
       },
       onPause: () => {
-        audioEngine.pause();
+        if (activePlaybackSourceRef.current === "iframe") {
+          youtubeIframeEngine.pause();
+        } else {
+          audioEngine.pause();
+        }
         setIsPlaying(false);
+        audioEngine.setMediaPlaybackState("paused");
       },
       onPrev: playPrev,
       onNext: playNext,

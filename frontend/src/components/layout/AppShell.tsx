@@ -62,7 +62,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       style={{ backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
     >
       {/* Optional animated theme background (Clean Light, Nature Breeze, Midnight Stars, Emerald Aurora) */}
-      <AnimatedThemeBackdrop theme={settings.animatedTheme} />
+      <AnimatedThemeBackdrop
+        theme={settings.animatedTheme}
+        powerSaver={settings.animatedBgPowerSaver}
+      />
 
       {/* Global ambient light layer so Liquid Glass blur visibly refracts color even without a playing track */}
       {isLiquid && (

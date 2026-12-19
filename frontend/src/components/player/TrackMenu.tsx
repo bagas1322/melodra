@@ -171,6 +171,18 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                 >
                   <span>{isId ? "Tambah ke Playlist" : "Add to Playlist"}</span>
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={rowClass}
+                  style={{ color: "var(--accent)" }}
+                  onClick={() => {
+                    closeAll();
+                    navigate("/listen-together");
+                  }}
+                >
+                  <span>{isId ? "Listen Together (Dengar Bareng)" : "Listen Together"}</span>
+                </button>
                 <div className="my-1 border-t" style={{ borderColor: "var(--border)" }} />
                 <button
                   type="button"
@@ -207,6 +219,18 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                   }}
                 >
                   <span>{isId ? "Lihat Artis / Album" : "View Artist / Album"}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={rowClass}
+                  style={{ color: "var(--accent)" }}
+                  onClick={() => {
+                    closeAll();
+                    navigate("/listen-together");
+                  }}
+                >
+                  <span>{isId ? "Listen Together (Dengar Bareng)" : "Listen Together"}</span>
                 </button>
                 <div className="my-1 border-t" style={{ borderColor: "var(--border)" }} />
                 <button

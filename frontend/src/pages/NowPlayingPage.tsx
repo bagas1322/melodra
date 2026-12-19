@@ -19,6 +19,8 @@ import {
   ShuffleIcon,
 } from "../components/common/Icons";
 import { EmptyState, LoadingState } from "../components/common/StateViews";
+import { FlagshipClassicPlayer } from "../components/player/FlagshipClassicPlayer";
+import { IPodRetroPlayer } from "../components/player/IPodRetroPlayer";
 import { QueueDrawer } from "../components/player/QueueDrawer";
 import { RadialPosterView } from "../components/player/RadialPosterView";
 import { StyleCarouselPicker } from "../components/player/StyleCarouselPicker";
@@ -880,6 +882,48 @@ export const NowPlayingPage: React.FC = () => {
                 />
               </motion.div>
             )}
+            {mediaMode === "cover" && mobileStyle === "flagship" && (
+              <motion.div
+                key="mob-flagship"
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.22 }}
+                className="w-full h-full flex items-center justify-center"
+              >
+                <FlagshipClassicPlayer
+                  track={currentTrack}
+                  isPlaying={isPlaying}
+                  activeLyric={activeLyricText}
+                />
+              </motion.div>
+            )}
+
+            {mediaMode === "cover" && mobileStyle === "ipod" && (
+              <motion.div
+                key="mob-ipod"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.24 }}
+                className="w-full h-full flex items-center justify-center"
+              >
+                <IPodRetroPlayer
+                  track={currentTrack}
+                  isPlaying={isPlaying}
+                  isLiked={liked}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={togglePlay}
+                  onPrev={playPrev}
+                  onNext={playNext}
+                  onSeek={seek}
+                  onToggleLike={() => toggleLike(currentTrack)}
+                  onOpenLyrics={() => setMediaMode("lyrics")}
+                />
+              </motion.div>
+            )}
+
             {mediaMode === "cover" && mobileStyle === "vinyl" && (
               <motion.div
                 key="mob-vinyl"
@@ -1006,7 +1050,7 @@ export const NowPlayingPage: React.FC = () => {
           }}
         >
           <div className="max-w-xl mx-auto w-full space-y-3">
-            {!(mediaMode === "cover" && mobileStyle === "radial") && (
+            {!(mediaMode === "cover" && (mobileStyle === "radial" || mobileStyle === "ipod")) && (
               <>
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">

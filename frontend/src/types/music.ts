@@ -110,7 +110,13 @@ export type StreamQuality = "atmos" | "hi_res" | "cd" | "standard" | "youtube" |
 export type DefaultMediaView = "cover" | "lyrics";
 export type DesktopPlayerLayout = "centered" | "split" | "vinyl";
 export type MobilePlayerStyle = "classic" | "canvas" | "vinyl" | "radial" | "flagship" | "ipod";
-export type AnimatedThemeId = "none" | "clean-light" | "nature-breeze" | "midnight-stars" | "emerald-aurora";
+export type AnimatedThemeId =
+  | "none"
+  | "clean-light"
+  | "nature-breeze"
+  | "midnight-stars"
+  | "emerald-aurora"
+  | "rainy-night";
 export type MobileLandscapeLayout = "auto" | "split" | "cover" | "lyrics";
 export type RepeatMode = "off" | "all" | "one";
 export type ShareRatio = "9:16" | "4:5" | "1:1";
@@ -160,6 +166,7 @@ export interface AppSettings {
   mobilePlayerStyle: MobilePlayerStyle;
   mobileLandscapeLayout: MobileLandscapeLayout;
   animatedTheme?: AnimatedThemeId;
+  animatedBgPowerSaver?: boolean;
   audioEnhancementEnabled?: boolean;
   defaultShareTheme: CardThemeId;
   defaultShareRatio: ShareRatio;

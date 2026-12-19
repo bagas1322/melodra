@@ -17,6 +17,8 @@ import { WrappedPage } from "./pages/WrappedPage";
 import { ShareLyricsPage } from "./pages/ShareLyricsPage";
 import { PosterMakerPage } from "./pages/PosterMakerPage";
 import { AmbientPage } from "./pages/AmbientPage";
+import { ListenTogetherLobbyPage } from "./pages/ListenTogetherLobbyPage";
+import { ListenTogetherRoomPage } from "./pages/ListenTogetherRoomPage";
 import { AlbumDetailPage } from "./pages/AlbumDetailPage";
 import { PlaylistDetailPage } from "./pages/PlaylistDetailPage";
 import { ArtistDetailPage } from "./pages/ArtistDetailPage";
@@ -49,6 +51,8 @@ const AnimatedRoutes: React.FC = () => {
         <Route path="/share-lyrics" element={<ShareLyricsPage />} />
         <Route path="/poster-maker" element={<PosterMakerPage />} />
         <Route path="/ambient" element={<AmbientPage />} />
+        <Route path="/listen-together" element={<ListenTogetherLobbyPage />} />
+        <Route path="/room/:roomId" element={<ListenTogetherRoomPage />} />
         <Route path="/album/:id" element={<AlbumDetailPage />} />
         <Route path="/playlist/:id" element={<PlaylistDetailPage />} />
         <Route path="/artist/:id" element={<ArtistDetailPage />} />

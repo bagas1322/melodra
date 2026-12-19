@@ -8,6 +8,7 @@ import {
   Home,
   Layers,
   Library,
+  Radio,
   Search,
   Settings,
   User,
@@ -43,6 +44,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, onTog
       label: t.groupLibrary,
       items: [
         { to: "/library", label: t.navLibrary, Icon: Library },
+        { to: "/listen-together", label: "Listen Together", Icon: Radio },
         { to: "/wrapped", label: t.navWrapped, Icon: Disc3 },
       ],
     },

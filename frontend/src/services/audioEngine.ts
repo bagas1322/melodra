@@ -113,6 +113,7 @@ class AudioEngine {
       album: track.album,
       artwork: track.cover
         ? [
+            { src: track.cover, sizes: "96x96", type: "image/jpeg" },
             { src: track.cover, sizes: "256x256", type: "image/jpeg" },
             { src: track.cover, sizes: "512x512", type: "image/jpeg" },
           ]
@@ -136,6 +137,17 @@ class AudioEngine {
         if (typeof details.seekTime === "number") {
           handlers.onSeek?.(details.seekTime);
         }
+      });
+      safeSet("seekbackward", (details) => {
+        const offset = details.seekOffset || 10;
+        const base = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
+        handlers.onSeek?.(Math.max(0, base - offset));
+      });
+      safeSet("seekforward", (details) => {
+        const offset = details.seekOffset || 10;
+        const base = Number.isFinite(this.audio.currentTime) ? this.audio.currentTime : 0;
+        const dur = Number.isFinite(this.audio.duration) ? this.audio.duration : base + offset;
+        handlers.onSeek?.(Math.min(dur, base + offset));
       });
     }
   }
