@@ -9,13 +9,23 @@ _catalog_cache: TTLCache[Any] = TTLCache(default_ttl=900, max_size=200)
 DEEZER_BASE = "https://api.deezer.com"
 ITUNES_BASE = "https://itunes.apple.com"
 
-GENRE_QUERIES: dict[str, str] = {
-    "pop": "pop indonesia hits",
-    "indie": "indie indonesia",
-    "rnb": "r&b soul",
-    "hip-hop": "hip hop rap",
-    "dj-remix": "dj remix viral",
-    "acoustic": "acoustic indonesia",
+GENRE_DEEZER_IDS: dict[str, int] = {
+    "pop": 132,
+    "indie": 85,
+    "rnb": 165,
+    "hip-hop": 116,
+    "dj-remix": 113,
+    "acoustic": 152,
+}
+
+# Fallback artist seeds if a Deezer genre chart is unavailable/empty.
+GENRE_FALLBACK_ARTISTS: dict[str, list[str]] = {
+    "pop": ["Tulus", "Mahalini", "Rizky Febian"],
+    "indie": ["Hindia", "Sheila On 7", "Nadin Amizah"],
+    "rnb": ["SZA", "Daniel Caesar", "Raisa"],
+    "hip-hop": ["Kendrick Lamar", "Travis Scott", "Rich Brian"],
+    "dj-remix": ["Alan Walker", "Calvin Harris", "Martin Garrix"],
+    "acoustic": ["Sal Priadi", "Pamungkas", "Yura Yunita"],
 }
 
 
@@ -376,8 +386,6 @@ async def get_charts(region: str = "global", limit: int = 15) -> list[dict[str, 
 
 async def get_genre_tracks(genre_slug: str, limit: int = 16) -> list[dict[str, Any]]:
     slug = genre_slug.lower().strip()
-    query = GENRE_QUERIES.get(slug, genre_slug)
-    tracks = await search_catalog(query, limit=limit)
     label = {
         "pop": "Pop",
         "indie": "Indie",
@@ -386,8 +394,53 @@ async def get_genre_tracks(genre_slug: str, limit: int = 16) -> list[dict[str, A
         "dj-remix": "DJ/Remix",
         "acoustic": "Akustik",
     }.get(slug, genre_slug.title())
-    for t in tracks:
-        t["genre"] = label
+
+    key = make_key("genre_chart_v2", slug, limit)
+    cached = _catalog_cache.get(key)
+    if cached is not None:
+        return cached
+
+    tracks: list[dict[str, Any]] = []
+    genre_id = GENRE_DEEZER_IDS.get(slug)
+    if genre_id:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            try:
+                resp = await client.get(
+                    f"{DEEZER_BASE}/chart/{genre_id}/tracks",
+                    params={"limit": min(50, limit + 6)},
+                )
+                if resp.status_code == 200:
+                    items = resp.json().get("data") or []
+                    for raw in items:
+                        norm = _normalize_deezer_track(raw, genre=label)
+                        if norm["duration"] == 0 or norm["duration"] <= 360:
+                            tracks.append(norm)
+                        if len(tracks) >= limit:
+                            break
+            except httpx.HTTPError:
+                pass
+
+    # Fallback to real artist top tracks instead of literal phrase search (avoids karaoke/compilation spam).
+    if len(tracks) < 4:
+        seen = {t["id"] for t in tracks}
+        seeds = GENRE_FALLBACK_ARTISTS.get(slug, [genre_slug])
+        for artist_name in seeds:
+            found = await search_catalog(artist_name, limit=6)
+            for t in found:
+                if t["id"] in seen:
+                    continue
+                if t.get("duration", 0) > 360:
+                    continue
+                t["genre"] = label
+                seen.add(t["id"])
+                tracks.append(t)
+                if len(tracks) >= limit:
+                    break
+            if len(tracks) >= limit:
+                break
+
+    if tracks:
+        _catalog_cache.set(key, tracks)
     return tracks
 
 

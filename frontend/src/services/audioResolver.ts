@@ -224,13 +224,16 @@ function pickBestSearchCandidate<T extends { title?: string; duration?: number }
     if (title.includes("official audio") || title.includes("lyric")) score += 18;
     if (expectedDuration > 30 && dur > 0) {
       const diff = Math.abs(dur - expectedDuration);
-      if (diff <= 12) score += 60;
-      else if (diff <= 25) score += 35;
-      else if (diff <= 45) score += 10;
-      else score -= Math.min(120, diff * 0.6);
-      if (dur > expectedDuration * 1.45 + 20) score -= 100;
-    } else if (dur > 600) {
-      score -= 50;
+      if (diff <= 10) score += 80;
+      else if (diff <= 20) score += 45;
+      else if (diff <= 35) score += 15;
+      else score -= Math.min(160, diff * 0.9);
+      if (dur > expectedDuration + 35) score -= 120;
+      if (dur > expectedDuration * 1.3 + 20) score -= 200;
+    } else if (dur > 0) {
+      if (dur > 420) score -= 200;
+      else if (dur > 325) score -= 120;
+      else if (dur >= 120 && dur <= 300) score += 20;
     }
     return { item, score };
   });

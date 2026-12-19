@@ -96,22 +96,29 @@ def _score_candidate(entry: dict[str, Any], expected_title: str, expected_durati
     if "cover" in title and "cover" not in exp_lower:
         score -= 35.0
 
-    # Strongly reward duration close to catalog duration so a 5-min track never picks a 10-min video.
+    # Strongly reward duration close to catalog duration so a 4-5 min track never picks a 6-10 min video.
     if expected_duration > 30 and dur > 0:
         diff = abs(dur - expected_duration)
-        if diff <= 12:
-            score += 60.0
-        elif diff <= 25:
-            score += 35.0
-        elif diff <= 45:
-            score += 10.0
+        if diff <= 10:
+            score += 80.0
+        elif diff <= 20:
+            score += 45.0
+        elif diff <= 35:
+            score += 15.0
         else:
-            score -= min(120.0, diff * 0.6)
-        if dur > expected_duration * 1.45 + 20:
-            score -= 100.0
-    elif dur > 600 and expected_duration == 0:
-        # Even without expected duration, avoid picking >10-minute videos for regular songs.
-        score -= 50.0
+            score -= min(160.0, diff * 0.9)
+        if dur > expected_duration + 35:
+            score -= 120.0
+        if dur > expected_duration * 1.3 + 20:
+            score -= 200.0
+    elif dur > 0:
+        # When expected duration is missing (e.g. RSS chart), keep regular tracks under ~5:25.
+        if dur > 420:
+            score -= 200.0
+        elif dur > 325:
+            score -= 120.0
+        elif 120 <= dur <= 300:
+            score += 20.0
 
     return score
 
@@ -330,7 +337,7 @@ async def resolve_audio_stream(
     if quality == "preview":
         return await _fallback_preview(title, artist)
 
-    key = make_key("audio_v3", artist, title, quality, str(expected_duration // 10 if expected_duration else 0))
+    key = make_key("audio_v4", artist, title, quality, str(expected_duration // 10 if expected_duration else 0))
     if not fresh:
         cached = _stream_cache.get(key)
         if cached:
