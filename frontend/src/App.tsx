@@ -7,6 +7,7 @@ import { InstallProvider } from "./context/InstallContext";
 import { AppShell } from "./components/layout/AppShell";
 import { YouTubeAudioFallback } from "./components/common/YouTubeAudioFallback";
 import { HomePage } from "./pages/HomePage";
+import { DiscoverPage } from "./pages/DiscoverPage";
 import { SearchPage } from "./pages/SearchPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { LikedSongsPage } from "./pages/LikedSongsPage";
@@ -37,6 +38,7 @@ const AnimatedRoutes: React.FC = () => {
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<Navigate to="/home" replace />} />
         <Route path="/home" element={<HomePage />} />
+        <Route path="/discover" element={<DiscoverPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/liked" element={<LikedSongsPage />} />

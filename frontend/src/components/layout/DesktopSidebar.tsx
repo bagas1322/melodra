@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import {
   ChevronLeft,
   ChevronRight,
+  Compass,
   Disc3,
   Home,
   Layers,
@@ -32,6 +33,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, onTog
       label: isId ? "UTAMA" : "MAIN",
       items: [
         { to: "/home", label: isId ? "Beranda" : "Home", Icon: Home },
+        { to: "/discover", label: isId ? "Rekomendasi" : "Discover", Icon: Compass },
         { to: "/search", label: isId ? "Cari" : "Search", Icon: Search },
       ],
     },

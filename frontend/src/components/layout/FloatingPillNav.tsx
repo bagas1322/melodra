@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Compass } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMelodra } from "../../store/useMelodraStore";
 import { HomeIcon, LibraryIcon, PauseIcon, PlayIcon, ProfileIcon, SearchIcon } from "../common/Icons";
 
 const NAV_ITEMS = [
   { path: "/home", labelId: "Beranda", labelEn: "Home", Icon: HomeIcon },
+  { path: "/discover", labelId: "Saran", labelEn: "Discover", Icon: Compass },
   { path: "/search", labelId: "Cari", labelEn: "Search", Icon: SearchIcon },
   { path: "/library", labelId: "Pustaka", labelEn: "Library", Icon: LibraryIcon },
   { path: "/profile", labelId: "Profil", labelEn: "Profile", Icon: ProfileIcon },

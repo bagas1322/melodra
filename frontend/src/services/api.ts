@@ -220,6 +220,25 @@ export interface ArtistDetail {
   albums: { id: string; title: string; artist: string; cover: string; releaseDate: string }[];
 }
 
+export interface DiscoverPlaylist {
+  id: string;
+  title: string;
+  creator: string;
+  cover: string;
+  trackCount: number;
+}
+
+export interface DiscoverPayload {
+  artistEssentials: DiscoverPlaylist[];
+  nasional: DiscoverPlaylist[];
+  internasional: DiscoverPlaylist[];
+  dj: DiscoverPlaylist[];
+}
+
+export async function fetchDiscover(): Promise<DiscoverPayload> {
+  return getCachedJson<DiscoverPayload>("/discover", 14000);
+}
+
 export async function fetchAlbumDetail(id: string): Promise<AlbumDetail> {
   return getCachedJson<AlbumDetail>(`/album/${encodeURIComponent(id)}`, 12000);
 }

@@ -444,5 +444,104 @@ async def get_genre_tracks(genre_slug: str, limit: int = 16) -> list[dict[str, A
     return tracks
 
 
+async def _search_playlists(client: httpx.AsyncClient, query: str, limit: int = 8) -> list[dict[str, Any]]:
+    try:
+        resp = await client.get(f"{DEEZER_BASE}/search/playlist", params={"q": query, "limit": limit})
+        if resp.status_code != 200:
+            return []
+        out: list[dict[str, Any]] = []
+        for pl in resp.json().get("data") or []:
+            nb = int(pl.get("nb_tracks") or 0)
+            cover = pl.get("picture_xl") or pl.get("picture_big") or pl.get("picture_medium") or ""
+            if nb < 5 or not cover:
+                continue
+            out.append(
+                {
+                    "id": str(pl.get("id") or ""),
+                    "title": pl.get("title") or "Playlist",
+                    "creator": (pl.get("user") or {}).get("name") or "Melodra",
+                    "cover": cover,
+                    "trackCount": nb,
+                }
+            )
+        return out
+    except httpx.HTTPError:
+        return []
+
+
+def _dedupe_playlists(items: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    seen_ids: set[str] = set()
+    seen_titles: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for pl in items:
+        pid = pl.get("id") or ""
+        norm_title = " ".join(str(pl.get("title") or "").lower().split())
+        if not pid or pid in seen_ids or (norm_title and norm_title in seen_titles):
+            continue
+        seen_ids.add(pid)
+        if norm_title:
+            seen_titles.add(norm_title)
+        out.append(pl)
+        if len(out) >= limit:
+            break
+    return out
+
+
+async def get_discover_playlists() -> dict[str, Any]:
+    import asyncio
+
+    key = make_key("discover_playlists_v1")
+    cached = _catalog_cache.get(key)
+    if cached is not None:
+        return cached
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        (
+            ess_1,
+            ess_2,
+            ess_3,
+            ess_4,
+            ess_5,
+            ess_6,
+            nasional_a,
+            nasional_b,
+            intl_a,
+            intl_b,
+            dj_a,
+            dj_b,
+        ) = await asyncio.gather(
+            _search_playlists(client, "Sheila On 7", 3),
+            _search_playlists(client, "Tulus", 3),
+            _search_playlists(client, "Hindia", 3),
+            _search_playlists(client, "The Weeknd", 3),
+            _search_playlists(client, "Billie Eilish", 3),
+            _search_playlists(client, "NIKI", 3),
+            _search_playlists(client, "Hits Indonesia", 10),
+            _search_playlists(client, "Lagu Indonesia Populer", 10),
+            _search_playlists(client, "Today Top Hits", 10),
+            _search_playlists(client, "Global Pop Hits", 10),
+            _search_playlists(client, "DJ Remix Viral", 10),
+            _search_playlists(client, "EDM Club Party", 10),
+        )
+
+    artist_essentials = _dedupe_playlists(
+        [x for grp in (ess_1[:2], ess_2[:2], ess_3[:2], ess_4[:2], ess_5[:2], ess_6[:2]) for x in grp],
+        12,
+    )
+    nasional = _dedupe_playlists(nasional_a + nasional_b, 12)
+    internasional = _dedupe_playlists(intl_a + intl_b, 12)
+    dj = _dedupe_playlists(dj_a + dj_b, 12)
+
+    payload = {
+        "artistEssentials": artist_essentials,
+        "nasional": nasional,
+        "internasional": internasional,
+        "dj": dj,
+    }
+    if any(payload.values()):
+        _catalog_cache.set(key, payload)
+    return payload
+
+
 def clear_catalog_cache() -> int:
     return _catalog_cache.clear()

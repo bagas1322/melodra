@@ -22,6 +22,7 @@ from services.catalog import (
     get_album_detail,
     get_artist_detail,
     get_charts,
+    get_discover_playlists,
     get_genre_tracks,
     get_playlist_detail,
     search_catalog_grouped,
@@ -103,6 +104,11 @@ async def artist_detail(artist_id: str) -> dict:
     if not detail:
         raise HTTPException(status_code=404, detail="Artist not found.")
     return detail
+
+
+@app.get("/discover")
+async def discover() -> dict:
+    return await get_discover_playlists()
 
 
 @app.get("/charts")

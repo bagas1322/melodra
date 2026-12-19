@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { GENRES } from "../data/constants";
-import { fetchCharts, fetchGenreTracks } from "../services/api";
+import { DiscoverPlaylist, fetchCharts, fetchDiscover, fetchGenreTracks } from "../services/api";
 import { useMelodra } from "../store/useMelodraStore";
 import { Track } from "../types/music";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/StateViews";
@@ -23,6 +23,7 @@ export const HomePage: React.FC = () => {
   const [genreTracks, setGenreTracks] = useState<Track[]>([]);
   const [genreLoading, setGenreLoading] = useState(true);
   const [genreError, setGenreError] = useState<string | null>(null);
+  const [artistPlaylists, setArtistPlaylists] = useState<DiscoverPlaylist[]>([]);
 
   const loadCharts = (region: "id" | "global") => {
     setChartsLoading(true);
@@ -59,6 +60,14 @@ export const HomePage: React.FC = () => {
   useEffect(() => {
     loadGenre(selectedGenre);
   }, [selectedGenre]);
+
+  useEffect(() => {
+    fetchDiscover()
+      .then((res) => setArtistPlaylists((res.artistEssentials || []).slice(0, 6)))
+      .catch(() => {
+        // Keep Home resilient if discover endpoint is temporarily unavailable.
+      });
+  }, []);
 
   const recentTracks = useMemo(() => {
     const seen = new Set<string>();
@@ -179,6 +188,62 @@ export const HomePage: React.FC = () => {
                 <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
                   {track.artist}
                 </p>
+              </motion.button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Apple Music-style Popular Artist Playlists */}
+      {artistPlaylists.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
+                {isId ? "Playlist Artis Populer" : "Popular Artist Playlists"}
+              </h2>
+              <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                {isId ? "Koleksi pilihan dari artis favorit dalam satu daftar putar." : "Curated essentials from popular artists."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/discover")}
+              className="text-xs font-semibold shrink-0 cursor-pointer hover:opacity-80"
+              style={{ color: "var(--accent)" }}
+            >
+              {isId ? "Lihat semua" : "See all"}
+            </button>
+          </div>
+          <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
+            {artistPlaylists.map((pl) => (
+              <motion.button
+                key={pl.id}
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => navigate(`/playlist/${encodeURIComponent(pl.id)}`)}
+                className="w-[164px] sm:w-[184px] shrink-0 text-left rounded-2xl border p-2.5 flex flex-col gap-2.5 cursor-pointer transition-opacity hover:opacity-90 melodra-glass"
+                style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+              >
+                <div
+                  className="aspect-square rounded-xl overflow-hidden border w-full"
+                  style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
+                >
+                  <img
+                    src={pl.cover}
+                    alt={pl.title}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="min-w-0 px-0.5">
+                  <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                    {pl.title}
+                  </p>
+                  <p className="text-[11px] truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                    {pl.trackCount} {isId ? "lagu" : "tracks"}
+                  </p>
+                </div>
               </motion.button>
             ))}
           </div>
