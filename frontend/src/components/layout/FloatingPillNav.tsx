@@ -2,21 +2,23 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Compass } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useT } from "../../i18n/translations";
 import { useMelodra } from "../../store/useMelodraStore";
 import { HomeIcon, LibraryIcon, PauseIcon, PlayIcon, ProfileIcon, SearchIcon } from "../common/Icons";
 
 const NAV_ITEMS = [
-  { path: "/home", labelId: "Beranda", labelEn: "Home", Icon: HomeIcon },
-  { path: "/discover", labelId: "Saran", labelEn: "Discover", Icon: Compass },
-  { path: "/search", labelId: "Cari", labelEn: "Search", Icon: SearchIcon },
-  { path: "/library", labelId: "Pustaka", labelEn: "Library", Icon: LibraryIcon },
-  { path: "/profile", labelId: "Profil", labelEn: "Profile", Icon: ProfileIcon },
+  { path: "/home", key: "navHome" as const, Icon: HomeIcon },
+  { path: "/discover", key: "navDiscover" as const, Icon: Compass },
+  { path: "/search", key: "navSearch" as const, Icon: SearchIcon },
+  { path: "/library", key: "navLibrary" as const, Icon: LibraryIcon },
+  { path: "/profile", key: "navProfile" as const, Icon: ProfileIcon },
 ];
 
 export const FloatingPillNav: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { currentTrack, isPlaying, togglePlay, settings, currentTime, duration } = useMelodra();
+  const t = useT(settings.language);
   const [collapsed, setCollapsed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [lensPct, setLensPct] = useState<number | null>(null);
@@ -210,7 +212,7 @@ export const FloatingPillNav: React.FC = () => {
                 }}
               />
 
-              {NAV_ITEMS.map(({ path, labelId, labelEn, Icon }, idx) => {
+              {NAV_ITEMS.map(({ path, key, Icon }, idx) => {
                 const isActive = idx === visualIdx;
                 return (
                   <button
@@ -229,8 +231,8 @@ export const FloatingPillNav: React.FC = () => {
                     }}
                   >
                     <Icon size={18} />
-                    <span className="text-[11px] font-medium leading-none">
-                      {settings.language === "id" ? labelId : labelEn}
+                    <span className="text-[11px] font-medium leading-none truncate max-w-full px-0.5">
+                      {t[key]}
                     </span>
                   </button>
                 );

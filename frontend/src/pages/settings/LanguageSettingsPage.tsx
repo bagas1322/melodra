@@ -1,21 +1,18 @@
 import React from "react";
 import { Check } from "lucide-react";
 import { LANGUAGE_OPTIONS } from "../../data/constants";
+import { useT } from "../../i18n/translations";
 import { useMelodra } from "../../store/useMelodraStore";
 import { SettingsLayout } from "./SettingsLayout";
 
 export const LanguageSettingsPage: React.FC = () => {
   const { settings, updateSettings, showToast } = useMelodra();
-  const isId = settings.language === "id";
+  const t = useT(settings.language);
 
   return (
     <SettingsLayout
-      title={isId ? "Bahasa" : "Language"}
-      subtitle={
-        isId
-          ? "Pilih bahasa tampilan utama aplikasi Melodra."
-          : "Choose your preferred display language for Melodra."
-      }
+      title={t.languageTitle}
+      subtitle={t.languageSubtitle}
     >
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {LANGUAGE_OPTIONS.map((lang) => {
@@ -58,9 +55,9 @@ export const LanguageSettingsPage: React.FC = () => {
         })}
       </section>
       <p className="text-xs px-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-        {isId
-          ? "Catatan: beberapa label teknis tetap memakai bahasa Inggris atau Indonesia selagi terjemahan penuh dilengkapi."
-          : "Note: some labels fall back to English or Indonesian while full localization expands."}
+        {settings.language === "id"
+          ? "Perubahan bahasa langsung diterapkan pada navigasi, pengaturan, dan judul utama aplikasi."
+          : "Language changes apply immediately to navigation, settings, and main section titles."}
       </p>
     </SettingsLayout>
   );

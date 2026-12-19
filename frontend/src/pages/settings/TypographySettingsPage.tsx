@@ -1,26 +1,23 @@
 import React from "react";
 import { Check } from "lucide-react";
 import { FONT_OPTIONS } from "../../data/constants";
+import { useT } from "../../i18n/translations";
 import { useMelodra } from "../../store/useMelodraStore";
 import { TextScale } from "../../types/music";
 import { SettingsLayout } from "./SettingsLayout";
 
 export const TypographySettingsPage: React.FC = () => {
   const { settings, updateSettings } = useMelodra();
-  const isId = settings.language === "id";
+  const t = useT(settings.language);
 
   return (
     <SettingsLayout
-      title={isId ? "Tipografi" : "Typography"}
-      subtitle={
-        isId
-          ? "Atur karakter font judul dan kenyamanan ukuran teks."
-          : "Customize display fonts and comfortable reading scale."
-      }
+      title={t.typographyTitle}
+      subtitle={t.typographySubtitle}
     >
       <section className="space-y-3">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Pilihan Font Judul" : "Display Font"}
+          {t.displayFont}
         </h2>
         <div className="space-y-2.5">
           {FONT_OPTIONS.map((f) => {
@@ -62,14 +59,14 @@ export const TypographySettingsPage: React.FC = () => {
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Skala Ukuran Teks" : "Text Size Scale"}
+          {t.textSize}
         </h2>
         <div className="grid grid-cols-3 gap-3">
           {(
             [
-              { id: "sm", label: isId ? "Kecil" : "Small", sample: "Aa" },
-              { id: "md", label: isId ? "Normal" : "Medium", sample: "Aa" },
-              { id: "lg", label: isId ? "Besar" : "Large", sample: "Aa" },
+              { id: "sm", label: t.small, sample: "Aa" },
+              { id: "md", label: t.medium, sample: "Aa" },
+              { id: "lg", label: t.large, sample: "Aa" },
             ] as { id: TextScale; label: string; sample: string }[]
           ).map((sc) => {
             const active = settings.textScale === sc.id;

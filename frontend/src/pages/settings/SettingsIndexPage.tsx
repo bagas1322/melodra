@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useInstallPrompt } from "../../context/InstallContext";
+import { useT } from "../../i18n/translations";
 import { useMelodra } from "../../store/useMelodraStore";
 import { OAuthLoginCard } from "../../components/auth/OAuthButtons";
 import { ModalSheet } from "../../components/common/ModalSheet";
@@ -30,6 +31,7 @@ import { SettingsLayout } from "./SettingsLayout";
 export const SettingsIndexPage: React.FC = () => {
   const navigate = useNavigate();
   const { settings, showToast } = useMelodra();
+  const t = useT(settings.language);
   const { isAuthenticated, user, provider, logout } = useAuth();
   const {
     canInstall,
@@ -96,7 +98,7 @@ export const SettingsIndexPage: React.FC = () => {
 
   const groups = [
     {
-      label: isId ? "AKUN & TAMPILAN" : "ACCOUNT & APPEARANCE",
+      label: t.groupAccount,
       items: [
         {
           path: "/settings/profile",
@@ -106,26 +108,26 @@ export const SettingsIndexPage: React.FC = () => {
         },
         {
           path: "/settings/appearance",
-          title: isId ? "Tampilan" : "Appearance",
+          title: t.appearanceTitle,
           desc: isId ? "Tema permukaan & warna aksen" : "Surface theme & solid accent",
           Icon: Palette,
         },
         {
           path: "/settings/language",
-          title: isId ? "Bahasa" : "Language",
+          title: t.languageTitle,
           desc: isId ? "10 bahasa internasional" : "10 international languages",
           Icon: Globe2,
         },
         {
           path: "/settings/typography",
-          title: isId ? "Tipografi" : "Typography",
+          title: t.typographyTitle,
           desc: isId ? "7 font modern & skala ukuran teks" : "7 modern fonts & text scale",
           Icon: Type,
         },
       ],
     },
     {
-      label: isId ? "AUDIO & BERBAGI" : "AUDIO & SHARING",
+      label: t.groupAudio,
       items: [
         {
           path: "/settings/playback",
@@ -201,7 +203,7 @@ export const SettingsIndexPage: React.FC = () => {
   ];
 
   return (
-    <SettingsLayout title={isId ? "Pengaturan" : "Settings"} backTo="/profile">
+    <SettingsLayout title={t.settingsTitle} backTo="/profile">
       {!isAuthenticated ? (
         <OAuthLoginCard />
       ) : (

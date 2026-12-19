@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Disc3, Play } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { GENRES } from "../data/constants";
 import { DiscoverPlaylist, fetchCharts, fetchDiscover, fetchGenreTracks } from "../services/api";
+import { useT } from "../i18n/translations";
 import { useMelodra } from "../store/useMelodraStore";
 import { Track } from "../types/music";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/StateViews";
@@ -14,6 +15,7 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { history, playTrack, settings } = useMelodra();
   const isId = settings.language === "id";
+  const t = useT(settings.language);
 
   const [chartRegion, setChartRegion] = useState<"id" | "global">("id");
   const [charts, setCharts] = useState<Track[]>([]);
@@ -171,7 +173,7 @@ export const HomePage: React.FC = () => {
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
-              {isId ? "Baru Diputar" : "Recently Played"}
+              {t.recentlyPlayed}
             </h2>
             <div className="flex items-center gap-1.5">
               <button
@@ -231,7 +233,7 @@ export const HomePage: React.FC = () => {
       {history.length >= 1 && (
         <section className="space-y-3">
           <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
-            {isId ? "Dibuat untuk Kamu" : "Made for You"}
+            {t.madeForYou}
           </h2>
           <motion.button
             type="button"
@@ -281,7 +283,7 @@ export const HomePage: React.FC = () => {
               className="text-xs font-semibold shrink-0 cursor-pointer hover:opacity-80"
               style={{ color: "var(--accent)" }}
             >
-              {isId ? "Lihat semua" : "See all"}
+              {t.seeAll}
             </button>
           </div>
           <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
@@ -343,7 +345,7 @@ export const HomePage: React.FC = () => {
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
-            Top Chart
+            {t.topChart}
           </h2>
           <div className="inline-flex p-1 rounded-lg border" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
             {(

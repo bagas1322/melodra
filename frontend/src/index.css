@@ -235,32 +235,32 @@
 }
 
 [data-font="space"] {
-  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Space Grotesk", "DM Sans", sans-serif;
   --font-display: "Space Grotesk", "DM Sans", sans-serif;
 }
 
 [data-font="condensed"] {
-  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Barlow Condensed", "DM Sans", sans-serif;
   --font-display: "Barlow Condensed", "DM Sans", sans-serif;
 }
 
 [data-font="serif"] {
-  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Newsreader", Georgia, serif;
   --font-display: "Newsreader", Georgia, serif;
 }
 
 [data-font="instrument"] {
-  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Instrument Serif", Georgia, serif;
   --font-display: "Instrument Serif", Georgia, serif;
 }
 
 [data-font="fraunces"] {
-  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Fraunces", Georgia, serif;
   --font-display: "Fraunces", Georgia, serif;
 }
 
 [data-font="mono"] {
-  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "IBM Plex Mono", monospace;
   --font-display: "IBM Plex Mono", monospace;
 }
 

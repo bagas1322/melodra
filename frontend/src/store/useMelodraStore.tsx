@@ -171,6 +171,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     root.setAttribute("data-font", settings.font);
     root.setAttribute("data-scale", settings.textScale);
     root.setAttribute("lang", settings.language);
+    root.setAttribute("dir", settings.language === "ar" ? "rtl" : "ltr");
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       const color =

@@ -13,6 +13,7 @@ import {
   User,
 } from "lucide-react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useT } from "../../i18n/translations";
 import { useMelodra } from "../../store/useMelodraStore";
 
 interface DesktopSidebarProps {
@@ -25,30 +26,31 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, onTog
   const navigate = useNavigate();
   const { settings, updateSettings, profile } = useMelodra();
   const isId = settings.language === "id";
+  const t = useT(settings.language);
   const [quickQuery, setQuickQuery] = useState("");
   const isLiquid = settings.materialStyle === "liquid";
 
   const groups = [
     {
-      label: isId ? "UTAMA" : "MAIN",
+      label: t.groupMain,
       items: [
-        { to: "/home", label: isId ? "Beranda" : "Home", Icon: Home },
-        { to: "/discover", label: isId ? "Rekomendasi" : "Discover", Icon: Compass },
-        { to: "/search", label: isId ? "Cari" : "Search", Icon: Search },
+        { to: "/home", label: t.navHome, Icon: Home },
+        { to: "/discover", label: t.navDiscover, Icon: Compass },
+        { to: "/search", label: t.navSearch, Icon: Search },
       ],
     },
     {
-      label: isId ? "KOLEKSI" : "LIBRARY",
+      label: t.groupLibrary,
       items: [
-        { to: "/library", label: isId ? "Pustaka" : "Library", Icon: Library },
-        { to: "/wrapped", label: "Wrapped", Icon: Disc3 },
+        { to: "/library", label: t.navLibrary, Icon: Library },
+        { to: "/wrapped", label: t.navWrapped, Icon: Disc3 },
       ],
     },
     {
-      label: isId ? "LAINNYA" : "OTHER",
+      label: t.groupOther,
       items: [
-        { to: "/settings", label: isId ? "Pengaturan" : "Settings", Icon: Settings },
-        { to: "/profile", label: isId ? "Profil" : "Profile", Icon: User },
+        { to: "/settings", label: t.navSettings, Icon: Settings },
+        { to: "/profile", label: t.navProfile, Icon: User },
       ],
     },
   ];
