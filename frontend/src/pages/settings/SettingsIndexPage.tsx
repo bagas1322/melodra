@@ -109,7 +109,7 @@ export const SettingsIndexPage: React.FC = () => {
         {
           path: "/settings/appearance",
           title: t.appearanceTitle,
-          desc: isId ? "Tema permukaan & warna aksen" : "Surface theme & solid accent",
+          desc: isId ? "Tema terang, konsep gaya & tata letak" : "Light themes, style concept & layout",
           Icon: Palette,
         },
         {

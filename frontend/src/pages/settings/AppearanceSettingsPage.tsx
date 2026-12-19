@@ -1,5 +1,5 @@
 import React from "react";
-import { ACCENT_OPTIONS, THEME_OPTIONS } from "../../data/constants";
+import { THEME_OPTIONS } from "../../data/constants";
 import { useMelodra } from "../../store/useMelodraStore";
 import { AnimatedThemeId, DesktopPlayerLayout, MaterialStyle, MobileLandscapeLayout, MobilePlayerStyle, StyleConcept } from "../../types/music";
 import { CheckIcon } from "../../components/common/Icons";
@@ -8,11 +8,6 @@ import { SettingsLayout } from "./SettingsLayout";
 export const AppearanceSettingsPage: React.FC = () => {
   const { settings, updateSettings } = useMelodra();
   const isId = settings.language === "id";
-  const isLight =
-    settings.theme === "warm-paper" ||
-    settings.theme === "pure-mist" ||
-    settings.theme === "matcha-paper" ||
-    settings.theme === "blush-stone";
 
   return (
     <SettingsLayout
@@ -192,43 +187,6 @@ export const AppearanceSettingsPage: React.FC = () => {
                     {t.label}
                   </span>
                   {active && <CheckIcon size={16} />}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Warna Aksen Solid" : "Solid Accent Color"}
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {ACCENT_OPTIONS.map((acc) => {
-            const active = settings.accent === acc.id;
-            const swatch = acc.id === "mono" ? (isLight ? "#181816" : "#F2EFE9") : acc.hex;
-            return (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => updateSettings({ accent: acc.id })}
-                className="p-3 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-colors"
-                style={{
-                  borderColor: active ? swatch : "var(--border)",
-                  backgroundColor: "var(--surface)",
-                }}
-              >
-                <span
-                  className="w-6 h-6 rounded-full shrink-0 border"
-                  style={{ backgroundColor: swatch, borderColor: "var(--border)" }}
-                />
-                <div className="text-left min-w-0">
-                  <p className="text-xs font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-                    {acc.name}
-                  </p>
-                  <p className="text-[10px]" style={{ color: "var(--text-secondary)" }}>
-                    {swatch}
-                  </p>
                 </div>
               </button>
             );

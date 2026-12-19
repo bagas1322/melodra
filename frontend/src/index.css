@@ -739,3 +739,60 @@ input[type="range"].melodra-range::-moz-range-thumb {
   background-size: 56px 56px;
   animation: diag-stripe-move 8s linear infinite;
 }
+
+/* ============================================================================
+   Editorial Wrapped Story: Zero Gradient, Paper Grain, Swiss Grid, Marquee & Receipt
+   ============================================================================ */
+.wrapped-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  opacity: 0.04;
+  pointer-events: none;
+}
+
+.wrapped-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.wrapped-grid-light {
+  background-image:
+    linear-gradient(to right, rgba(17, 17, 16, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 16, 0.07) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+@keyframes melodra-marquee {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.wrapped-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: melodra-marquee 18s linear infinite;
+  will-change: transform;
+}
+
+.receipt-zigzag-top {
+  height: 10px;
+  width: 100%;
+  background: linear-gradient(-45deg, #ffffff 5px, transparent 0),
+    linear-gradient(45deg, #ffffff 5px, transparent 0);
+  background-repeat: repeat-x;
+  background-size: 10px 10px;
+}
+
+.receipt-zigzag-bottom {
+  height: 10px;
+  width: 100%;
+  background: linear-gradient(135deg, #ffffff 5px, transparent 0),
+    linear-gradient(-135deg, #ffffff 5px, transparent 0);
+  background-repeat: repeat-x;
+  background-size: 10px 10px;
+}

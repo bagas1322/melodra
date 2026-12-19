@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, Pause, Share2, Volume2, VolumeX, X } from "lucide-react";
+import { Download, Pause, Volume2, VolumeX, X } from "lucide-react";
+import { FORMAT_DURATION } from "../../data/constants";
 import { WrappedStats } from "../../services/exporter";
 import { PlayHistoryEntry, Track, UserProfile } from "../../types/music";
+import { MusicReceiptSlide } from "./MusicReceiptSlide";
 
 interface WrappedStoryProps {
   open: boolean;
@@ -18,87 +20,100 @@ interface WrappedStoryProps {
   isMuted?: boolean;
 }
 
-const SLIDE_COUNT = 8; // 0 (loader) .. 7 (summary)
-const SLIDE_DURATION_MS = 7800;
+const SLIDE_COUNT = 8; // 0 (loader) .. 7 (receipt summary)
+const SLIDE_DURATION_MS = 7600;
+const WIPE_EASE = [0.76, 0, 0.24, 1] as const;
+
+interface SlideTheme {
+  bg: string;
+  fg: string;
+  muted: string;
+  accent: string;
+  gridClass: string;
+  marqueeBg: string;
+  marqueeFg: string;
+  isDark: boolean;
+}
+
+const SLIDE_THEMES: SlideTheme[] = [
+  { bg: "#111110", fg: "#F4F1EA", muted: "rgba(244,241,234,0.58)", accent: "#C8F135", gridClass: "wrapped-grid-dark", marqueeBg: "#C8F135", marqueeFg: "#111110", isDark: true },
+  { bg: "#F4F1EA", fg: "#111110", muted: "rgba(17,17,16,0.58)", accent: "#E63928", gridClass: "wrapped-grid-light", marqueeBg: "#111110", marqueeFg: "#F4F1EA", isDark: false },
+  { bg: "#E63928", fg: "#F4F1EA", muted: "rgba(244,241,234,0.78)", accent: "#C8F135", gridClass: "wrapped-grid-dark", marqueeBg: "#111110", marqueeFg: "#C8F135", isDark: true },
+  { bg: "#1D4ED8", fg: "#F4F1EA", muted: "rgba(244,241,234,0.75)", accent: "#C8F135", gridClass: "wrapped-grid-dark", marqueeBg: "#F4F1EA", marqueeFg: "#1D4ED8", isDark: true },
+  { bg: "#C8F135", fg: "#111110", muted: "rgba(17,17,16,0.62)", accent: "#111110", gridClass: "wrapped-grid-light", marqueeBg: "#111110", marqueeFg: "#C8F135", isDark: false },
+  { bg: "#111110", fg: "#F4F1EA", muted: "rgba(244,241,234,0.56)", accent: "#E63928", gridClass: "wrapped-grid-dark", marqueeBg: "#E63928", marqueeFg: "#F4F1EA", isDark: true },
+  { bg: "#F4F1EA", fg: "#111110", muted: "rgba(17,17,16,0.58)", accent: "#E63928", gridClass: "wrapped-grid-light", marqueeBg: "#E63928", marqueeFg: "#F4F1EA", isDark: false },
+  { bg: "#111110", fg: "#F4F1EA", muted: "rgba(244,241,234,0.56)", accent: "#C8F135", gridClass: "wrapped-grid-dark", marqueeBg: "#C8F135", marqueeFg: "#111110", isDark: true },
+];
+
+const DISPLAY_FONT = "'Anton', 'Bebas Neue', sans-serif";
+const MONO_FONT = "'JetBrains Mono', 'IBM Plex Mono', monospace";
 
 /**
- * Rapid odometer counter powered by requestAnimationFrame (60fps, GPU-safe).
+ * Masked Line Reveal: teks meluncur naik tegas keluar dari garis potong tak terlihat.
+ */
+const MaskedReveal: React.FC<{
+  children: React.ReactNode;
+  delay?: number;
+  className?: string;
+}> = ({ children, delay = 0.08, className = "" }) => (
+  <div className={`overflow-hidden ${className}`}>
+    <motion.div
+      initial={{ y: "105%" }}
+      animate={{ y: "0%" }}
+      transition={{ duration: 0.58, delay, ease: WIPE_EASE }}
+      style={{ willChange: "transform" }}
+    >
+      {children}
+    </motion.div>
+  </div>
+);
+
+/**
+ * Mechanical Odometer Counter (tabular-nums, tajam & berhenti tegas tanpa confetti).
  */
 const OdometerNumber: React.FC<{
   target: number;
   durationMs?: number;
-  onDone?: () => void;
   className?: string;
-}> = ({ target, durationMs = 2400, onDone, className }) => {
+}> = ({ target, durationMs = 1500, className }) => {
   const [val, setVal] = useState(0);
-  const doneRef = useRef(false);
 
   useEffect(() => {
-    doneRef.current = false;
     setVal(0);
     const start = performance.now();
     let raf = 0;
 
     const tick = (now: number) => {
       const p = Math.min(1, (now - start) / durationMs);
-      // Cubic ease-out for satisfying deceleration
-      const eased = 1 - Math.pow(1 - p, 3);
+      const eased = 1 - Math.pow(1 - p, 4);
       setVal(Math.round(target * eased));
       if (p < 1) {
         raf = window.requestAnimationFrame(tick);
-      } else if (!doneRef.current) {
-        doneRef.current = true;
-        onDone?.();
       }
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [target, durationMs, onDone]);
+  }, [target, durationMs]);
 
-  return <span className={className}>{val.toLocaleString()}</span>;
+  return <span className={`tabular-nums ${className || ""}`}>{val.toLocaleString()}</span>;
 };
 
 /**
- * Lightweight CSS/Framer particle burst (capped at 42 particles).
+ * Kinetic Marquee Banner: pita teks tipis berjalan horizontal tanpa henti.
  */
-const ParticleBurst: React.FC<{ active: boolean; colors?: string[] }> = ({
-  active,
-  colors = ["#FACC15", "#F472B6", "#34D399", "#60A5FA", "#FBBF24"],
-}) => {
-  const particles = useMemo(
-    () =>
-      Array.from({ length: 36 }, (_, i) => {
-        const angle = (i / 36) * Math.PI * 2 + (i % 3) * 0.11;
-        const dist = 90 + (i % 5) * 32;
-        return {
-          id: i,
-          tx: Math.cos(angle) * dist,
-          ty: Math.sin(angle) * dist,
-          size: 5 + (i % 4) * 2,
-          color: colors[i % colors.length],
-          delay: (i % 6) * 0.03,
-        };
-      }),
-    [colors]
-  );
-
-  if (!active) return null;
+const MarqueeRibbon: React.FC<{ text: string; bg: string; fg: string }> = ({ text, bg, fg }) => {
+  const chunk = `${text} /// ${text} /// ${text} /// ${text} /// `;
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
-      {particles.map((p) => (
-        <motion.span
-          key={p.id}
-          initial={{ opacity: 1, x: 0, y: 0, scale: 0.4 }}
-          animate={{ opacity: 0, x: p.tx, y: p.ty, scale: 1.15 }}
-          transition={{ duration: 1.25, delay: p.delay, ease: "easeOut" }}
-          className="absolute rounded-full"
-          style={{
-            width: p.size,
-            height: p.size,
-            backgroundColor: p.color,
-          }}
-        />
-      ))}
+    <div
+      className="w-full overflow-hidden py-1.5 select-none shrink-0"
+      style={{ backgroundColor: bg, color: fg, fontFamily: MONO_FONT }}
+      aria-hidden="true"
+    >
+      <div className="wrapped-marquee-track text-[10px] font-bold uppercase tracking-[0.18em]">
+        <span className="pr-4">{chunk}</span>
+        <span className="pr-4">{chunk}</span>
+      </div>
     </div>
   );
 };
@@ -119,20 +134,13 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
   const [slide, setSlide] = useState(0);
   const [loaderPct, setLoaderPct] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [savedSlides, setSavedSlides] = useState<number[]>([]);
-  const [gatePaused, setGatePaused] = useState(false);
-  const [burstActive, setBurstActive] = useState(false);
   const pressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
 
-  // Derived richer analytics from real history
   const derived = useMemo(() => {
     const trackMap = new Map<string, { track: Track; plays: number }>();
     const artistMap = new Map<string, { name: string; cover: string; plays: number }>();
-    const albumSet = new Set<string>();
-    const monthCounts = new Array(12).fill(0);
     const hourCounts = new Array(24).fill(0);
-    const dayCounts = new Map<string, number>();
 
     history.forEach((h) => {
       const ex = trackMap.get(h.track.id);
@@ -141,24 +149,24 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
 
       const ae = artistMap.get(h.track.artist);
       if (ae) ae.plays += 1;
-      else artistMap.set(h.track.artist, { name: h.track.artist, cover: h.track.artistPicture || h.track.cover, plays: 1 });
-
-      if (h.track.album) albumSet.add(h.track.album.toLowerCase());
+      else
+        artistMap.set(h.track.artist, {
+          name: h.track.artist,
+          cover: h.track.artistPicture || h.track.cover,
+          plays: 1,
+        });
 
       const d = new Date(h.playedAt);
       if (!Number.isNaN(d.getTime())) {
-        monthCounts[d.getMonth()] += Math.max(1, Math.round((h.secondsListened || 180) / 60));
         hourCounts[d.getHours()] += 1;
-        const dayKey = `${d.getDate()} ${new Intl.DateTimeFormat(isId ? "id-ID" : "en-US", { month: "long" }).format(d)}`;
-        dayCounts.set(dayKey, (dayCounts.get(dayKey) || 0) + Math.max(1, Math.round((h.secondsListened || 180) / 60)));
       }
     });
 
     const topTracks = Array.from(trackMap.values()).sort((a, b) => b.plays - a.plays).slice(0, 5);
     const topArtists = Array.from(artistMap.values()).sort((a, b) => b.plays - a.plays).slice(0, 5);
-    const covers = Array.from(new Set(history.map((h) => h.track.cover).filter(Boolean))).slice(0, 12);
+    const covers = Array.from(new Set(history.map((h) => h.track.cover).filter(Boolean))).slice(0, 4);
 
-    let peakHour = 14;
+    let peakHour = 21;
     let maxH = -1;
     hourCounts.forEach((c, idx) => {
       if (c > maxH) {
@@ -167,46 +175,30 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
       }
     });
 
-    let biggestDay = { label: isId ? "6 Desember" : "6 December", minutes: Math.max(stats.totalMinutes, 12) };
-    dayCounts.forEach((mins, label) => {
-      if (mins > biggestDay.minutes || biggestDay.minutes === 12) {
-        biggestDay = { label, minutes: mins };
-      }
-    });
-
-    const peakHourLabel =
-      peakHour === 0 ? "12 AM" : peakHour < 12 ? `${peakHour} AM` : peakHour === 12 ? "12 PM" : `${peakHour - 12} PM`;
-
-    const uniqueSongs = Math.max(trackMap.size, stats.totalPlays > 0 ? 1 : 0);
     const uniqueArtists = Math.max(artistMap.size, 0);
-    const uniqueAlbums = Math.max(albumSet.size, uniqueSongs > 0 ? 1 : 0);
-    const hoursSpent = Math.max(1, Math.round(stats.totalMinutes / 60));
+    const uniqueSongs = Math.max(trackMap.size, stats.totalPlays > 0 ? 1 : 0);
     const listeningAge = 18 + ((uniqueArtists * 3 + peakHour) % 14);
+    const hoursSpent = Math.max(1, Math.round(stats.totalMinutes / 60));
 
     return {
       topTracks,
       topArtists,
       covers,
-      monthCounts,
+      hourCounts,
       peakHour,
-      peakHourLabel,
-      biggestDay,
-      uniqueSongs,
       uniqueArtists,
-      uniqueAlbums,
-      hoursSpent,
+      uniqueSongs,
       listeningAge,
+      hoursSpent,
     };
-  }, [history, isId, stats.totalMinutes, stats.totalPlays]);
+  }, [history, stats.totalMinutes, stats.totalPlays]);
 
-  // Reset on open & kick off soundtrack
+  // Reset & start soundtrack on open
   useEffect(() => {
     if (!open) {
       setSlide(0);
       setLoaderPct(0);
       setIsPaused(false);
-      setGatePaused(false);
-      setBurstActive(false);
       return;
     }
     const leadTrack = derived.topTracks[0]?.track;
@@ -215,12 +207,12 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
     }
   }, [open]);
 
-  // Slide 0: smooth 0% -> 100% loader animation
+  // Slide 0 fast editorial loader (0 -> 100%)
   useEffect(() => {
     if (!open || slide !== 0) return;
     setLoaderPct(0);
     const start = performance.now();
-    const dur = 2400;
+    const dur = 1800;
     let raf = 0;
 
     const tick = (now: number) => {
@@ -229,702 +221,507 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
       if (p < 1) {
         raf = window.requestAnimationFrame(tick);
       } else {
-        window.setTimeout(() => setSlide(1), 220);
+        window.setTimeout(() => setSlide(1), 160);
       }
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
   }, [open, slide]);
 
-  // Auto-advance Slides 1..6 (respects long-press pause & Download Gate)
+  // Auto-advance slides 1..6 (respects long-press pause)
   useEffect(() => {
     if (!open || slide === 0 || slide === SLIDE_COUNT - 1 || isPaused) return;
-    setGatePaused(false);
-    setBurstActive(false);
-
     const timer = window.setTimeout(() => {
-      if (!savedSlides.includes(slide)) {
-        setGatePaused(true);
-        return;
-      }
       setSlide((s) => Math.min(SLIDE_COUNT - 1, s + 1));
     }, SLIDE_DURATION_MS);
-
     return () => window.clearTimeout(timer);
-  }, [open, slide, isPaused, savedSlides]);
-
-  const handleSaveSlide = async (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    await onDownloadPng();
-    setSavedSlides((prev) => (prev.includes(slide) ? prev : [...prev, slide]));
-    setGatePaused(false);
-  };
-
-  const goNext = () => {
-    setGatePaused(false);
-    setSlide((s) => (s >= SLIDE_COUNT - 1 ? SLIDE_COUNT - 1 : s + 1));
-  };
-  const goPrev = () => {
-    setGatePaused(false);
-    setSlide((s) => Math.max(1, s - 1));
-  };
+  }, [open, slide, isPaused]);
 
   const handlePointerDown = () => {
     longPressedRef.current = false;
     pressTimerRef.current = window.setTimeout(() => {
       longPressedRef.current = true;
       setIsPaused(true);
-    }, 240);
+    }, 200);
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pressTimerRef.current) {
       window.clearTimeout(pressTimerRef.current);
       pressTimerRef.current = null;
     }
-    setIsPaused(false);
+    if (longPressedRef.current) {
+      setIsPaused(false);
+      longPressedRef.current = false;
+      return;
+    }
+    if (slide === 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("button")) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x < rect.width * 0.32) {
+      setSlide((s) => Math.max(1, s - 1));
+    } else if (slide < SLIDE_COUNT - 1) {
+      setSlide((s) => Math.min(SLIDE_COUNT - 1, s + 1));
+    }
   };
 
   if (!open) return null;
 
-  const yearNum = new Date().getFullYear();
-  const topArtist = derived.topArtists[0] || { name: stats.topArtist?.name || "Melodra Artist", cover: "", plays: 0 };
-  const topTrack = derived.topTracks[0]?.track || null;
-  const maxMonth = Math.max(1, ...derived.monthCounts);
+  const theme = SLIDE_THEMES[slide] || SLIDE_THEMES[0];
+  const topArtist = derived.topArtists[0];
+  const topTrack = derived.topTracks[0];
+  const peakHourLabel = `${String(derived.peakHour).padStart(2, "0")}:00`;
+  const maxHourCount = Math.max(1, ...derived.hourCounts);
 
-  const initials = (profile.name || "M")
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((x) => x[0]?.toUpperCase() || "")
-    .join("");
-
-  const slideBgGradients = [
-    "radial-gradient(circle at 20% 25%, #581C87 0%, #09090B 52%), radial-gradient(circle at 80% 75%, #9A3412 0%, transparent 55%)",
-    "linear-gradient(155deg, #12101A 0%, #1F1233 48%, #09090B 100%)",
-    "linear-gradient(160deg, #0D1B2A 0%, #1B263B 50%, #09090B 100%)",
-    "linear-gradient(160deg, #1A140B 0%, #2C1E0E 55%, #09090B 100%)",
-    "linear-gradient(155deg, #1A0F24 0%, #3B1245 48%, #09090B 100%)",
-    "linear-gradient(160deg, #071A17 0%, #0E332B 52%, #09090B 100%)",
-    "linear-gradient(160deg, #10172A 0%, #1E293B 50%, #09090B 100%)",
-    "linear-gradient(150deg, #1C1026 0%, #0C2420 50%, #09090B 100%)",
-  ];
+  const marqueeText =
+    slide === 2
+      ? isId
+        ? "TOTAL ROTASI 2026"
+        : "TOTAL ROTATION 2026"
+      : slide === 4
+        ? isId
+          ? "ARTIS #1 PILIHANMU"
+          : "#1 TOP ARTIST"
+        : slide === 5
+          ? isId
+            ? "TOP 5 LAGU TERPUTAR"
+            : "TOP 5 TRACKS"
+          : "MELODRA WRAPPED 2026";
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-neutral-950 text-white overflow-hidden select-none flex flex-col"
-      style={{ background: slideBgGradients[slide] || "#09090B" }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#111110] select-none"
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      onPointerLeave={() => {
+        if (pressTimerRef.current) window.clearTimeout(pressTimerRef.current);
+        setIsPaused(false);
+      }}
     >
-      {/* Ambient fluid moving glow */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-        <motion.div
-          animate={{ x: [0, 35, -20, 0], y: [0, -30, 25, 0], scale: [1, 1.15, 0.95, 1] }}
-          transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -top-24 -left-24 w-96 h-96 rounded-full blur-[120px] opacity-30 bg-fuchsia-500"
-        />
-        <motion.div
-          animate={{ x: [0, -30, 25, 0], y: [0, 25, -20, 0], scale: [1, 0.92, 1.12, 1] }}
-          transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -bottom-24 -right-24 w-96 h-96 rounded-full blur-[120px] opacity-30 bg-emerald-400"
-        />
-      </div>
-
-      {/* Top Segmented Progress Bar + Header */}
-      <header
-        className="relative z-30 px-4 pt-3 pb-2 space-y-2.5 shrink-0"
-        style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}
-      >
-        <div className="flex items-center gap-1.5">
-          {Array.from({ length: SLIDE_COUNT }).map((_, i) => {
-            const done = i < slide;
-            const active = i === slide;
-            return (
-              <div key={i} className="h-1 flex-1 rounded-full bg-white/20 overflow-hidden">
-                {done ? (
-                  <div className="w-full h-full bg-white" />
-                ) : active && slide !== 0 && slide !== SLIDE_COUNT - 1 ? (
-                  <motion.div
-                    key={`bar-${slide}-${isPaused}-${gatePaused}`}
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: isPaused || gatePaused ? undefined : 1 }}
-                    transition={{ duration: SLIDE_DURATION_MS / 1000, ease: "linear" }}
-                    className="w-full h-full bg-white origin-left"
-                  />
-                ) : active && slide === 0 ? (
-                  <div className="h-full bg-white" style={{ width: `${loaderPct}%` }} />
-                ) : active && slide === SLIDE_COUNT - 1 ? (
-                  <div className="w-full h-full bg-white" />
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-extrabold tracking-wide uppercase text-white/90">
-              Melodra Wrapped {yearNum}
-            </span>
-            {isPaused && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold">
-                <Pause size={10} /> Pause
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            {onToggleMute && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleMute();
-                }}
-                aria-label={isMuted ? "Unmute" : "Mute"}
-                className="w-9 h-9 rounded-full bg-white/10 border border-white/15 flex items-center justify-center cursor-pointer"
-              >
-                {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClose();
-              }}
-              aria-label="Tutup Wrapped"
-              className="w-9 h-9 rounded-full bg-white/10 border border-white/15 flex items-center justify-center cursor-pointer"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Left / Right Invisible Tap Zones for Story Navigation */}
-      {slide > 0 && slide < SLIDE_COUNT - 1 && (
-        <>
-          <button
-            type="button"
-            aria-label="Slide sebelumnya"
-            onClick={() => {
-              if (!longPressedRef.current) goPrev();
-            }}
-            className="fixed inset-y-20 left-0 w-[30%] z-20 cursor-pointer bg-transparent"
-          />
-          <button
-            type="button"
-            aria-label="Slide berikutnya"
-            onClick={() => {
-              if (!longPressedRef.current) goNext();
-            }}
-            className="fixed inset-y-20 right-0 w-[30%] z-20 cursor-pointer bg-transparent"
-          />
-        </>
-      )}
-
-      {/* Slide Content Stage */}
-      <main className="relative z-10 flex-1 min-h-0 flex items-center justify-center px-6 py-4">
-        <AnimatePresence mode="wait">
-          {/* SLIDE 0: Loader */}
-          {slide === 0 && (
-            <motion.div
-              key="slide-0"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, scale: 1.06 }}
-              transition={{ duration: 0.35 }}
-              className="flex flex-col items-center justify-center text-center gap-6"
-            >
-              <div className="relative w-36 h-36 flex items-center justify-center">
-                <motion.span
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 2.2, repeat: Infinity, ease: "linear" }}
-                  className="absolute inset-0 rounded-full border-[3px] border-transparent border-t-amber-300 border-r-fuchsia-400"
-                />
-                <motion.span
-                  animate={{ rotate: -360 }}
-                  transition={{ duration: 3.1, repeat: Infinity, ease: "linear" }}
-                  className="absolute inset-4 rounded-full border-[2px] border-transparent border-b-emerald-300 border-l-sky-300"
-                />
-                <span className="font-display text-3xl font-extrabold">{loaderPct}%</span>
-              </div>
-              <motion.p
-                animate={{ opacity: [0.55, 1, 0.55] }}
-                transition={{ duration: 1.6, repeat: Infinity }}
-                className="text-lg font-semibold tracking-tight text-white/90"
-              >
-                {isId ? "Menyusun tahun musikmu..." : "Building your year..."}
-              </motion.p>
-            </motion.div>
-          )}
-
-          {/* SLIDE 1: Intro + Rotating Sunburst + Scalloped Cover */}
-          {slide === 1 && (
-            <motion.div
-              key="slide-1"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, y: -18 }}
-              className="relative w-full max-w-md h-full flex flex-col items-center justify-center text-center"
-            >
-              {/* Rotating sunburst geometric rays */}
-              <div className="pointer-events-none absolute -inset-28 wrapped-sunburst opacity-65 rounded-full" aria-hidden="true" />
-
-              {/* Scalloped flower-cut lead cover */}
-              {derived.covers[0] && (
-                <motion.div
-                  initial={{ scale: 0.5, rotate: -18, opacity: 0 }}
-                  animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                  transition={{ type: "spring", stiffness: 220, damping: 18 }}
-                  className="relative z-10 w-36 h-36 mb-4 scalloped-frame overflow-hidden shadow-2xl"
-                >
-                  <img src={derived.covers[0]} alt="" className="w-full h-full object-cover" />
-                </motion.div>
-              )}
-
-              <motion.span
-                initial={{ opacity: 0, rotate: -6, y: 10 }}
-                animate={{ opacity: 1, rotate: -3, y: 0 }}
-                className="relative z-10 inline-block px-4 py-1 rounded-full bg-amber-300 text-neutral-950 text-xs font-extrabold tracking-wide shadow-lg"
-              >
-                {isId ? "Kamu memutar musik." : "You pressed play."}
-              </motion.span>
-              <motion.h2
-                initial={{ scale: 0.35, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 260, damping: 18 }}
-                className="relative z-10 font-display text-8xl sm:text-9xl font-black tracking-tighter drop-shadow-2xl my-1"
-              >
-                {yearNum}
-              </motion.h2>
-              <div className="relative z-10 flex flex-wrap items-center justify-center gap-2 mt-2">
-                <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold">
-                  {stats.totalPlays} plays
-                </span>
-                <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold">
-                  {derived.uniqueArtists} artists
-                </span>
-                <span className="px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold">
-                  {derived.uniqueAlbums} albums
-                </span>
-              </div>
-            </motion.div>
-          )}
-
-          {/* SLIDE 2: Total Minutes Odometer + Particle Burst */}
-          {slide === 2 && (
-            <motion.div
-              key="slide-2"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="relative flex flex-col items-center justify-center text-center gap-5 max-w-sm"
-            >
-              <ParticleBurst active={burstActive} />
-              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-300">
-                {isId ? "Tahun ini kamu mendengarkan selama" : "This year you listened for"}
-              </p>
-
-              <div className="relative w-60 h-60 flex flex-col items-center justify-center">
-                <svg className="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 200 200">
-                  <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
-                  <motion.circle
-                    cx="100"
-                    cy="100"
-                    r="88"
-                    fill="none"
-                    stroke="#38BDF8"
-                    strokeWidth="8"
-                    strokeLinecap="round"
-                    strokeDasharray={553}
-                    initial={{ strokeDashoffset: 553 }}
-                    animate={{ strokeDashoffset: 40 }}
-                    transition={{ duration: 2.4, ease: "easeOut" }}
-                  />
-                </svg>
-                <OdometerNumber
-                  target={Math.max(stats.totalMinutes, stats.totalPlays * 3)}
-                  durationMs={2400}
-                  onDone={() => setBurstActive(true)}
-                  className="font-display text-5xl sm:text-6xl font-black tracking-tight"
-                />
-                <span className="text-xs font-bold uppercase tracking-widest text-white/65 mt-1">
-                  {isId ? "menit" : "minutes"}
-                </span>
-              </div>
-
-              <p className="text-base font-medium text-white/85">
-                {isId
-                  ? `Setara ${derived.hoursSpent} jam penuh musik.`
-                  : `That's ${derived.hoursSpent} hours well spent.`}
-              </p>
-            </motion.div>
-          )}
-
-          {/* SLIDE 3: Calendar Heatmap + Peak Hour Clock */}
-          {slide === 3 && (
-            <motion.div
-              key="slide-3"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="w-full max-w-sm space-y-6 text-center"
-            >
-              <div className="space-y-1">
-                <p className="text-xs font-bold uppercase tracking-[0.22em] text-amber-300">
-                  {isId ? "Hari Tersibuk" : "Biggest Day"}
-                </p>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold">
-                  {derived.biggestDay.label}
-                </h2>
-                <p className="text-xs text-white/75">
-                  {derived.biggestDay.minutes} {isId ? "menit musik diputar" : "minutes of music"}
-                </p>
-              </div>
-
-              {/* 12-Month Dot Matrix Heatmap */}
-              <div className="grid grid-cols-6 gap-2.5 p-4 rounded-3xl bg-white/5 border border-white/10">
-                {derived.monthCounts.map((val, idx) => {
-                  const ratio = val / maxMonth;
-                  const label = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"][idx];
-                  return (
-                    <motion.div
-                      key={idx}
-                      initial={{ scale: 0, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ delay: idx * 0.05 }}
-                      className="flex flex-col items-center gap-1"
-                    >
-                      <span
-                        className="w-7 h-7 rounded-full border border-white/10"
-                        style={{
-                          backgroundColor:
-                            ratio > 0.7
-                              ? "#FACC15"
-                              : ratio > 0.35
-                                ? "rgba(250,204,21,0.55)"
-                                : "rgba(255,255,255,0.12)",
-                          boxShadow: ratio > 0.7 ? "0 0 18px rgba(250,204,21,0.65)" : undefined,
-                        }}
-                      />
-                      <span className="text-[10px] font-mono text-white/60">{label}</span>
-                    </motion.div>
-                  );
-                })}
-              </div>
-
-              {/* Peak Hour Radial Clock */}
-              <div className="flex items-center justify-center gap-4">
-                <div className="relative w-16 h-16 rounded-full border-2 border-amber-300/60 flex items-center justify-center">
-                  <motion.span
-                    initial={{ rotate: 0 }}
-                    animate={{ rotate: (derived.peakHour % 12) * 30 }}
-                    transition={{ type: "spring", stiffness: 120, damping: 14, delay: 0.3 }}
-                    className="w-0.5 h-6 bg-amber-300 origin-bottom -translate-y-3 rounded-full"
-                  />
-                </div>
-                <div className="text-left">
-                  <p className="text-xs text-white/65">{isId ? "Waktu paling hidup" : "You came alive around"}</p>
-                  <p className="font-display text-2xl font-black text-amber-300">{derived.peakHourLabel}</p>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* SLIDE 4: Top Artist Reveal & Circular Ripple */}
-          {slide === 4 && (
-            <motion.div
-              key="slide-4"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="w-full max-w-sm flex flex-col items-center text-center space-y-5"
-            >
-              <p className="text-xs font-bold uppercase tracking-[0.22em] text-fuchsia-300">
-                {isId ? "Artis Teratas Tahun Ini" : "Your Top Artist"}
-              </p>
-
-              <div className="relative w-36 h-36 flex items-center justify-center">
-                {[0, 1].map((ring) => (
-                  <motion.span
-                    key={ring}
-                    initial={{ scale: 0.85, opacity: 0.65 }}
-                    animate={{ scale: 1.55, opacity: 0 }}
-                    transition={{ duration: 2.2, repeat: Infinity, delay: ring * 0.9, ease: "easeOut" }}
-                    className="absolute inset-0 rounded-full border-2 border-fuchsia-300/60"
-                  />
-                ))}
-                <motion.div
-                  initial={{ scale: 0.4, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ type: "spring", stiffness: 260, damping: 18 }}
-                  className="relative z-10 w-32 h-32 rounded-full overflow-hidden border-2 border-white/80 shadow-2xl bg-white/10 flex items-center justify-center"
-                >
-                  {topArtist.cover ? (
-                    <img src={topArtist.cover} alt={topArtist.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-4xl font-black">{topArtist.name.slice(0, 1)}</span>
-                  )}
-                </motion.div>
-              </div>
-
-              <h2 className="font-display text-3xl font-black">{topArtist.name}</h2>
-
-              {/* Staggered Top 5 Artists */}
-              <div className="w-full space-y-2 pt-1">
-                {derived.topArtists.slice(0, 5).map((ar, idx) => (
-                  <motion.div
-                    key={ar.name}
-                    initial={{ opacity: 0, x: -16 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.25 + idx * 0.08 }}
-                    className="flex items-center gap-3 px-3 py-2 rounded-2xl bg-white/8 border border-white/10 text-left"
-                  >
-                    <span className="text-xs font-mono font-bold text-fuchsia-300 w-5">{idx + 1}</span>
-                    <div className="w-8 h-8 rounded-full overflow-hidden bg-white/10 shrink-0">
-                      {ar.cover && <img src={ar.cover} alt="" className="w-full h-full object-cover" />}
-                    </div>
-                    <span className="text-sm font-semibold truncate flex-1">{ar.name}</span>
-                    <span className="text-[11px] font-mono text-white/60">{ar.plays}x</span>
-                  </motion.div>
-                ))}
-              </div>
-            </motion.div>
-          )}
-
-          {/* SLIDE 5: Top Song & Vinyl Disk Spin */}
-          {slide === 5 && (
-            <motion.div
-              key="slide-5"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="w-full max-w-sm flex flex-col items-center text-center space-y-5"
-            >
-              <p className="text-xs font-bold uppercase tracking-[0.22em] text-emerald-300">
-                {isId ? "Lagu Tahun Ini" : "Song of the Year"}
-              </p>
-
-              <div className="relative w-40 h-40 flex items-center justify-center">
-                <span className="absolute -top-2 -right-2 z-20 w-11 h-11 scalloped-frame bg-amber-300 text-neutral-950 font-black text-xs flex items-center justify-center shadow-lg">
-                  #1
-                </span>
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
-                  className="w-40 h-40 rounded-full border-4 border-neutral-800 shadow-2xl flex items-center justify-center"
+      {/* Story Frame (Full mobile / 9:16 desktop poster frame) */}
+      <div className="relative w-full h-full sm:w-[420px] sm:h-[min(840px,94dvh)] sm:rounded-[28px] overflow-hidden border-0 sm:border sm:border-white/15 bg-[#111110]">
+        {/* Persistent Top Chrome: Segmented Progress Bar + Controls */}
+        <div
+          className="absolute top-0 inset-x-0 z-40 px-3.5 pb-2 space-y-2.5 pointer-events-auto"
+          style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}
+        >
+          {/* Segmented Progress Bar */}
+          <div className="flex gap-1">
+            {Array.from({ length: SLIDE_COUNT - 1 }, (_, i) => {
+              const idx = i + 1;
+              const isPast = slide > idx;
+              const isCurr = slide === idx;
+              return (
+                <div
+                  key={idx}
+                  className="h-[3px] flex-1 overflow-hidden"
                   style={{
-                    background:
-                      "repeating-radial-gradient(circle, #18181B 0px, #18181B 5px, #27272A 6px, #18181B 8px)",
+                    backgroundColor: theme.isDark ? "rgba(255,255,255,0.22)" : "rgba(17,17,16,0.18)",
                   }}
                 >
-                  <div className="w-20 h-20 scalloped-frame overflow-hidden shadow-inner bg-white/10">
-                    {topTrack?.cover && (
-                      <img src={topTrack.cover} alt={topTrack.title} className="w-full h-full object-cover" />
-                    )}
-                  </div>
-                </motion.div>
-              </div>
-
-              <div>
-                <h2 className="font-display text-2xl font-black line-clamp-1">
-                  {topTrack?.title || stats.topTrack?.title || "Melodra"}
-                </h2>
-                <p className="text-sm text-white/70">
-                  {topTrack?.artist || stats.topTrack?.artist || ""}
-                </p>
-              </div>
-
-              <div className="w-full space-y-1.5">
-                {derived.topTracks.slice(0, 5).map((item, idx) => (
                   <motion.div
-                    key={item.track.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.25 + idx * 0.08 }}
-                    className="flex items-center gap-3 px-3 py-1.5 rounded-xl bg-white/8 text-left"
-                  >
-                    <span className="text-xs font-mono font-bold text-emerald-300 w-4">{idx + 1}</span>
-                    <img src={item.track.cover} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold truncate">{item.track.title}</p>
-                      <p className="text-[10px] text-white/60 truncate">{item.track.artist}</p>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </motion.div>
-          )}
-
-          {/* SLIDE 6: Genre & Listening Age */}
-          {slide === 6 && (
-            <motion.div
-              key="slide-6"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="w-full max-w-sm flex flex-col items-center text-center space-y-6"
-            >
-              <p className="text-xs font-bold uppercase tracking-[0.22em] text-indigo-300">
-                {isId ? "Tahun ini kamu menjelajahi" : "This year you explored"}
-              </p>
-
-              <div className="grid grid-cols-3 gap-3 w-full">
-                {[
-                  { label: isId ? "Lagu" : "Songs", val: derived.uniqueSongs },
-                  { label: isId ? "Artis" : "Artists", val: derived.uniqueArtists },
-                  { label: "Album", val: derived.uniqueAlbums },
-                ].map((s, idx) => (
-                  <motion.div
-                    key={s.label}
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: idx * 0.1 }}
-                    className="p-3.5 rounded-2xl bg-white/8 border border-white/10"
-                  >
-                    <p className="font-display text-2xl font-black">{s.val}</p>
-                    <p className="text-[10px] uppercase tracking-wider text-white/65">{s.label}</p>
-                  </motion.div>
-                ))}
-              </div>
-
-              <div className="relative w-44 h-44 flex flex-col items-center justify-center">
-                {[0, 1, 2].map((r) => (
-                  <motion.span
-                    key={r}
-                    animate={{ scale: [0.9, 1.35], opacity: [0.55, 0] }}
-                    transition={{ duration: 2.8, repeat: Infinity, delay: r * 0.85 }}
-                    className="absolute inset-0 rounded-full border border-indigo-300/60"
+                    key={`${idx}-${slide}-${isPaused}`}
+                    initial={{ scaleX: isPast ? 1 : 0 }}
+                    animate={{ scaleX: isPast ? 1 : isCurr ? (isPaused ? 0.5 : 1) : 0 }}
+                    transition={
+                      isCurr && !isPaused && idx < SLIDE_COUNT - 1
+                        ? { duration: SLIDE_DURATION_MS / 1000, ease: "linear" }
+                        : { duration: 0.2 }
+                    }
+                    className="h-full origin-left"
+                    style={{ backgroundColor: theme.fg }}
                   />
-                ))}
-                <p className="text-[10px] uppercase tracking-widest text-indigo-200">
-                  {isId ? "Usia Musikmu" : "Listening Age"}
-                </p>
-                <p className="font-display text-6xl font-black">{derived.listeningAge}</p>
-                <p className="text-[11px] font-semibold text-white/75 mt-0.5">{stats.topGenre}</p>
-              </div>
-            </motion.div>
-          )}
-
-          {/* SLIDE 7: Final Full Wrapped Summary Card + 3 Scalloped Covers */}
-          {slide === 7 && (
-            <motion.div
-              key="slide-7"
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="relative w-full max-w-sm space-y-4"
-            >
-              {/* Moving diagonal stripes behind final summary card */}
-              <div className="pointer-events-none fixed inset-0 wrapped-diag-stripes opacity-40" aria-hidden="true" />
-              <div className="relative z-10 flex items-center justify-center -space-x-3 pb-1">
-                {(derived.covers.length > 0 ? derived.covers.slice(0, 3) : ["", "", ""]).map((src, i) => (
-                  <div
-                    key={i}
-                    className={`scalloped-frame overflow-hidden shadow-xl bg-white/15 ${
-                      i === 1 ? "w-20 h-20 z-10" : "w-16 h-16"
-                    }`}
-                  >
-                    {src && <img src={src} alt="" className="w-full h-full object-cover" />}
-                  </div>
-                ))}
-              </div>
-              <div className="relative z-10 p-5 rounded-3xl bg-white/10 border border-white/20 backdrop-blur-xl space-y-4 shadow-2xl">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full overflow-hidden border border-white/30 bg-white/15 flex items-center justify-center font-bold text-lg shrink-0">
-                    {profile.avatarDataUrl ? (
-                      <img src={profile.avatarDataUrl} alt={profile.name} className="w-full h-full object-cover" />
-                    ) : (
-                      initials
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-widest text-amber-300 font-bold">
-                      Melodra Wrapped {yearNum}
-                    </p>
-                    <p className="font-display text-lg font-extrabold truncate">{profile.name}</p>
-                  </div>
                 </div>
+              );
+            })}
+          </div>
 
-                <div className="grid grid-cols-2 gap-3 text-left">
-                  <div className="p-3 rounded-2xl bg-black/25">
-                    <p className="text-[10px] uppercase text-white/60">{isId ? "Artis Teratas" : "Top Artist"}</p>
-                    <p className="text-sm font-bold truncate">{topArtist.name}</p>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-black/25">
-                    <p className="text-[10px] uppercase text-white/60">{isId ? "Total Menit" : "Minutes"}</p>
-                    <p className="text-sm font-bold">{Math.max(stats.totalMinutes, stats.totalPlays * 3).toLocaleString()}</p>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-black/25">
-                    <p className="text-[10px] uppercase text-white/60">{isId ? "Lagu Teratas" : "Top Song"}</p>
-                    <p className="text-sm font-bold truncate">{topTrack?.title || stats.topTrack?.title || "-"}</p>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-black/25">
-                    <p className="text-[10px] uppercase text-white/60">Genre</p>
-                    <p className="text-sm font-bold truncate">{stats.topGenre}</p>
-                  </div>
-                </div>
-              </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                className="text-[10px] font-bold uppercase tracking-[0.2em] px-2 py-0.5 border"
+                style={{
+                  color: theme.fg,
+                  borderColor: theme.isDark ? "rgba(255,255,255,0.3)" : "rgba(17,17,16,0.3)",
+                  fontFamily: MONO_FONT,
+                }}
+              >
+                {String(Math.max(1, slide)).padStart(2, "0")}/{String(SLIDE_COUNT - 1).padStart(2, "0")}
+              </span>
+              {isPaused && (
+                <span
+                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5"
+                  style={{ backgroundColor: theme.fg, color: theme.bg, fontFamily: MONO_FONT }}
+                >
+                  <Pause size={9} fill="currentColor" /> PAUSE
+                </span>
+              )}
+            </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+            <div className="flex items-center gap-1.5">
+              {slide > 0 && slide < SLIDE_COUNT - 1 && (
                 <button
                   type="button"
-                  onClick={() => void handleSaveSlide()}
-                  className="min-h-[48px] px-4 rounded-2xl bg-white text-neutral-950 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  onClick={() => void onDownloadPng()}
+                  aria-label={isId ? "Simpan PNG" : "Save PNG"}
+                  className="w-8 h-8 flex items-center justify-center border cursor-pointer"
+                  style={{
+                    color: theme.fg,
+                    borderColor: theme.isDark ? "rgba(255,255,255,0.28)" : "rgba(17,17,16,0.28)",
+                    backgroundColor: theme.bg,
+                  }}
                 >
-                  <Download size={16} />
-                  <span>{isId ? "Unduh PNG" : "Download PNG"}</span>
+                  <Download size={14} />
                 </button>
+              )}
+              {onToggleMute && (
                 <button
                   type="button"
-                  onClick={() => void onSharePng()}
-                  className="min-h-[48px] px-4 rounded-2xl bg-white/15 border border-white/25 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  onClick={onToggleMute}
+                  aria-label={isMuted ? "Unmute" : "Mute"}
+                  className="w-8 h-8 flex items-center justify-center border cursor-pointer"
+                  style={{
+                    color: theme.fg,
+                    borderColor: theme.isDark ? "rgba(255,255,255,0.28)" : "rgba(17,17,16,0.28)",
+                    backgroundColor: theme.bg,
+                  }}
                 >
-                  <Share2 size={16} />
-                  <span>{isId ? "Bagikan" : "Share"}</span>
+                  {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                 </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
-
-      {/* Footer Save PNG + Download Gate Controls */}
-      {slide > 0 && slide < SLIDE_COUNT - 1 && (
-        <footer
-          className="relative z-30 px-5 pb-4 flex items-center justify-between gap-3 shrink-0"
-          style={{ paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))" }}
-        >
-          <span className="text-[11px] font-mono text-white/60">
-            {slide} / {SLIDE_COUNT - 1}
-          </span>
-
-          <div className="flex items-center gap-2">
-            {gatePaused && (
+              )}
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  goNext();
+                onClick={onClose}
+                aria-label={isId ? "Tutup" : "Close"}
+                className="w-8 h-8 flex items-center justify-center border cursor-pointer"
+                style={{
+                  color: theme.fg,
+                  borderColor: theme.isDark ? "rgba(255,255,255,0.28)" : "rgba(17,17,16,0.28)",
+                  backgroundColor: theme.bg,
                 }}
-                className="px-3.5 min-h-[38px] rounded-full bg-white/15 border border-white/20 text-xs font-semibold cursor-pointer"
               >
-                {isId ? "Lewati →" : "Skip →"}
+                <X size={15} />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={(e) => void handleSaveSlide(e)}
-              className="px-4 min-h-[38px] rounded-full bg-white text-neutral-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download size={14} />
-              <span>{savedSlides.includes(slide) ? (isId ? "Tersimpan" : "Saved") : isId ? "Simpan PNG" : "Save PNG"}</span>
-            </button>
+            </div>
           </div>
-        </footer>
-      )}
+        </div>
+
+        {/* Active Slide with Solid Block Wipe / Curtain Transition */}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={slide}
+            initial={{ clipPath: "inset(100% 0% 0% 0%)" }}
+            animate={{ clipPath: "inset(0% 0% 0% 0%)" }}
+            exit={{ clipPath: "inset(0% 0% 100% 0%)" }}
+            transition={{ duration: 0.44, ease: WIPE_EASE }}
+            className="absolute inset-0 flex flex-col justify-between overflow-hidden"
+            style={{ backgroundColor: theme.bg, color: theme.fg, willChange: "clip-path" }}
+          >
+            {/* Thin 1px Swiss Grid + Subtle Paper Grain (NO gradient, NO blob) */}
+            <div className={`absolute inset-0 ${theme.gridClass} pointer-events-none`} aria-hidden="true" />
+            <div className="absolute inset-0 wrapped-grain" aria-hidden="true" />
+
+            {/* Main Slide Body */}
+            <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+              {/* SLIDE 0: Editorial Index Loader */}
+              {slide === 0 && (
+                <div className="flex-1 flex flex-col justify-between px-6 pt-24 pb-8">
+                  <p className="text-[11px] uppercase tracking-[0.22em]" style={{ color: theme.muted, fontFamily: MONO_FONT }}>
+                    {isId ? "ARSIP AUDIO / 2026" : "AUDIO ARCHIVE / 2026"}
+                  </p>
+                  <div className="space-y-4">
+                    <MaskedReveal>
+                      <h1 className="text-[4.5rem] leading-[0.86] tracking-tighter uppercase" style={{ fontFamily: DISPLAY_FONT }}>
+                        MELODRA
+                      </h1>
+                    </MaskedReveal>
+                    <MaskedReveal delay={0.1}>
+                      <h2 className="text-[3.5rem] leading-[0.88] tracking-tighter uppercase" style={{ fontFamily: DISPLAY_FONT, color: theme.accent }}>
+                        WRAPPED ’26
+                      </h2>
+                    </MaskedReveal>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-xs font-bold tabular-nums" style={{ fontFamily: MONO_FONT }}>
+                      <span>{isId ? "MENYUSUN DATA..." : "COMPILING DATA..."}</span>
+                      <span>{loaderPct}%</span>
+                    </div>
+                    <div className="h-2 w-full bg-white/15 overflow-hidden">
+                      <div className="h-full bg-[#C8F135] origin-left" style={{ transform: `scaleX(${loaderPct / 100})` }} />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* SLIDE 1: Editorial Poster Cover */}
+              {slide === 1 && (
+                <div className="flex-1 flex flex-col justify-between px-6 pt-24 pb-6">
+                  <div className="flex items-start justify-between border-b border-current/20 pb-3">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ fontFamily: MONO_FONT }}>
+                      VOL. 2026
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ fontFamily: MONO_FONT }}>
+                      {profile.name || "LISTENER"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <MaskedReveal>
+                      <p className="text-[5rem] leading-[0.84] tracking-tighter uppercase" style={{ fontFamily: DISPLAY_FONT }}>
+                        {isId ? "TAHUN" : "YOUR"}
+                      </p>
+                    </MaskedReveal>
+                    <MaskedReveal delay={0.08}>
+                      <p className="text-[5rem] leading-[0.84] tracking-tighter uppercase" style={{ fontFamily: DISPLAY_FONT, color: theme.accent }}>
+                        {isId ? "MUSIKMU" : "YEAR IN"}
+                      </p>
+                    </MaskedReveal>
+                    <MaskedReveal delay={0.16}>
+                      <p className="text-[5rem] leading-[0.84] tracking-tighter uppercase" style={{ fontFamily: DISPLAY_FONT }}>
+                        2026.
+                      </p>
+                    </MaskedReveal>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 pt-4 border-t border-current/20">
+                    {(derived.covers.length > 0 ? derived.covers : [topTrack?.track.cover || ""]).slice(0, 4).map((cov, idx) =>
+                      cov ? (
+                        <motion.img
+                          key={idx}
+                          src={cov}
+                          alt=""
+                          initial={{ opacity: 0, y: 14 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 0.2 + idx * 0.06, duration: 0.4, ease: WIPE_EASE }}
+                          className="w-full aspect-square object-cover border border-[#111110]"
+                        />
+                      ) : (
+                        <div key={idx} className="w-full aspect-square bg-[#111110]" />
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* SLIDE 2: Total Minutes & Plays Odometer (Vermilion Solid) */}
+              {slide === 2 && (
+                <div className="flex-1 flex flex-col justify-between px-6 pt-24 pb-6">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em]" style={{ fontFamily: MONO_FONT }}>
+                    {isId ? "01 // DURASI DENGAR" : "01 // LISTENING TIME"}
+                  </p>
+
+                  <div className="space-y-4">
+                    <MaskedReveal>
+                      <div className="text-[5.5rem] sm:text-[6.2rem] leading-[0.85] tracking-tighter" style={{ fontFamily: DISPLAY_FONT }}>
+                        <OdometerNumber target={Math.max(stats.totalMinutes, 1)} />
+                      </div>
+                    </MaskedReveal>
+                    <MaskedReveal delay={0.1}>
+                      <p className="text-3xl leading-none uppercase tracking-tight" style={{ fontFamily: DISPLAY_FONT, color: theme.accent }}>
+                        {isId ? "MENIT TERPUTAR" : "MINUTES STREAMED"}
+                      </p>
+                    </MaskedReveal>
+                    <p className="text-xs leading-relaxed pt-2 max-w-[260px]" style={{ color: theme.muted, fontFamily: MONO_FONT }}>
+                      {isId
+                        ? `Setara ±${derived.hoursSpent} jam musik penuh tanpa henti sepanjang tahun.`
+                        : `Equal to roughly ${derived.hoursSpent} hours of non-stop rotation this year.`}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 border-t border-white/25 pt-4 gap-4" style={{ fontFamily: MONO_FONT }}>
+                    <div>
+                      <p className="text-[10px] uppercase opacity-75">{isId ? "TOTAL PUTAR" : "PLAYS"}</p>
+                      <p className="text-2xl font-bold tabular-nums">{stats.totalPlays.toLocaleString()}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase opacity-75">{isId ? "LAGU UNIK" : "UNIQUE TRACKS"}</p>
+                      <p className="text-2xl font-bold tabular-nums">{derived.uniqueSongs}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* SLIDE 3: Peak Hour Rhythm Grid (Cobalt Solid) */}
+              {slide === 3 && (
+                <div className="flex-1 flex flex-col justify-between px-6 pt-24 pb-6">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em]" style={{ fontFamily: MONO_FONT }}>
+                    {isId ? "02 // JAM PUNCAK" : "02 // PEAK HOUR"}
+                  </p>
+
+                  <div className="space-y-3">
+                    <MaskedReveal>
+                      <p className="text-[5.2rem] leading-[0.86] tracking-tighter tabular-nums" style={{ fontFamily: DISPLAY_FONT }}>
+                        {peakHourLabel}
+                      </p>
+                    </MaskedReveal>
+                    <MaskedReveal delay={0.1}>
+                      <p className="text-xl uppercase tracking-tight" style={{ fontFamily: DISPLAY_FONT, color: theme.accent }}>
+                        {isId ? "WAKTU PALING AKTIF" : "MOST ACTIVE WINDOW"}
+                      </p>
+                    </MaskedReveal>
+                  </div>
+
+                  {/* Crisp flat 24-hour bar chart */}
+                  <div className="space-y-2">
+                    <div className="h-32 flex items-end gap-[3px] border-b border-white/30 pb-1">
+                      {derived.hourCounts.map((count, hr) => {
+                        const pct = Math.max(8, Math.round((count / maxHourCount) * 100));
+                        const isPeak = hr === derived.peakHour;
+                        return (
+                          <motion.div
+                            key={hr}
+                            initial={{ scaleY: 0 }}
+                            animate={{ scaleY: 1 }}
+                            transition={{ duration: 0.45, delay: 0.08 + hr * 0.015, ease: WIPE_EASE }}
+                            className="flex-1 origin-bottom"
+                            style={{
+                              height: `${pct}%`,
+                              backgroundColor: isPeak ? "#C8F135" : "rgba(244,241,234,0.35)",
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="flex justify-between text-[10px] opacity-80" style={{ fontFamily: MONO_FONT }}>
+                      <span>00:00</span>
+                      <span>12:00</span>
+                      <span>23:00</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* SLIDE 4: #1 Top Artist Poster (Acid Lime Solid) */}
+              {slide === 4 && (
+                <div className="flex-1 flex flex-col justify-between px-6 pt-24 pb-6">
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.2em]" style={{ fontFamily: MONO_FONT }}>
+                    <span>{isId ? "03 // ARTIS UTAMA" : "03 // TOP ARTIST"}</span>
+                    <span className="px-2 py-0.5 bg-[#111110] text-[#C8F135]">#01</span>
+                  </div>
+
+                  {topArtist?.cover && (
+                    <motion.div
+                      initial={{ clipPath: "inset(0 100% 0 0)" }}
+                      animate={{ clipPath: "inset(0 0% 0 0)" }}
+                      transition={{ duration: 0.55, ease: WIPE_EASE }}
+                      className="w-56 h-56 mx-auto border-2 border-[#111110] overflow-hidden shrink-0"
+                    >
+                      <img src={topArtist.cover} alt={topArtist.name} className="w-full h-full object-cover" />
+                    </motion.div>
+                  )}
+
+                  <div className="space-y-2 border-t-2 border-[#111110] pt-3">
+                    <MaskedReveal>
+                      <h2 className="text-[3.4rem] leading-[0.88] tracking-tighter uppercase truncate" style={{ fontFamily: DISPLAY_FONT }}>
+                        {topArtist?.name || "-"}
+                      </h2>
+                    </MaskedReveal>
+                    <p className="text-xs font-bold uppercase tracking-wider" style={{ fontFamily: MONO_FONT }}>
+                      {topArtist?.plays || 0} {isId ? "KALI DIPUTAR TAHUN INI" : "PLAYS THIS YEAR"}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* SLIDE 5: Top 5 Tracks Editorial List (Ink Black Solid) */}
+              {slide === 5 && (
+                <div className="flex-1 flex flex-col justify-between px-6 pt-24 pb-6">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em]" style={{ fontFamily: MONO_FONT, color: theme.accent }}>
+                    {isId ? "04 // 5 LAGU TERATAS" : "04 // TOP 5 TRACKS"}
+                  </p>
+
+                  <div className="divide-y divide-white/15 border-y border-white/20">
+                    {derived.topTracks.map((item, idx) => (
+                      <motion.div
+                        key={item.track.id || idx}
+                        initial={{ opacity: 0, x: -16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.08 + idx * 0.06, duration: 0.36, ease: WIPE_EASE }}
+                        className="py-3 flex items-center gap-3"
+                      >
+                        <span
+                          className="text-2xl leading-none w-8 shrink-0 tabular-nums"
+                          style={{ fontFamily: DISPLAY_FONT, color: idx === 0 ? theme.accent : theme.fg }}
+                        >
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                        {item.track.cover && (
+                          <img src={item.track.cover} alt="" className="w-10 h-10 object-cover border border-white/20 shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold truncate uppercase">{item.track.title}</p>
+                          <p className="text-[10px] truncate uppercase" style={{ color: theme.muted, fontFamily: MONO_FONT }}>
+                            {item.track.artist}
+                          </p>
+                        </div>
+                        <span className="text-[10px] tabular-nums shrink-0" style={{ color: theme.muted, fontFamily: MONO_FONT }}>
+                          {FORMAT_DURATION(item.track.duration || 210)}
+                        </span>
+                      </motion.div>
+                    ))}
+                  </div>
+
+                  <p className="text-[10px] uppercase tracking-[0.2em]" style={{ color: theme.muted, fontFamily: MONO_FONT }}>
+                    {isId ? "DIPUTAR PALING SERING DI MELODRA" : "MOST REPLAYED ON MELODRA"}
+                  </p>
+                </div>
+              )}
+
+              {/* SLIDE 6: Archive Listening Age (Off-White Paper Solid) */}
+              {slide === 6 && (
+                <div className="flex-1 flex flex-col justify-between px-6 pt-24 pb-6">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em]" style={{ fontFamily: MONO_FONT }}>
+                    {isId ? "05 // PROFIL TELINGA" : "05 // LISTENING AGE"}
+                  </p>
+
+                  <div className="space-y-3">
+                    <p className="text-xs uppercase font-bold tracking-[0.18em]" style={{ color: theme.muted, fontFamily: MONO_FONT }}>
+                      {isId ? "USIA MUSIKMU" : "YOUR SONIC AGE"}
+                    </p>
+                    <MaskedReveal>
+                      <div className="text-[7.2rem] leading-[0.82] tracking-tighter" style={{ fontFamily: DISPLAY_FONT, color: theme.accent }}>
+                        <OdometerNumber target={derived.listeningAge} durationMs={1100} />
+                      </div>
+                    </MaskedReveal>
+                    <MaskedReveal delay={0.12}>
+                      <p className="text-2xl uppercase tracking-tight" style={{ fontFamily: DISPLAY_FONT }}>
+                        {isId ? "TAHUN · KURATOR EKLEKTIK" : "YEARS · ECLECTIC CURATOR"}
+                      </p>
+                    </MaskedReveal>
+                  </div>
+
+                  <div className="border-t-2 border-[#111110] pt-3 flex items-center justify-between text-[10px] font-bold uppercase" style={{ fontFamily: MONO_FONT }}>
+                    <span>{derived.uniqueArtists} {isId ? "ARTIS UNIK" : "ARTISTS"}</span>
+                    <span>→ {isId ? "LANJUT KE NOTA" : "NEXT: RECEIPT"}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* SLIDE 7: Thermal Music Receipt Slide */}
+              {slide === 7 && (
+                <MusicReceiptSlide
+                  listenerName={profile.name || "Melodra Listener"}
+                  totalMinutes={stats.totalMinutes}
+                  totalPlays={stats.totalPlays}
+                  topArtistName={topArtist?.name || "-"}
+                  topTracks={derived.topTracks}
+                  isId={isId}
+                  onDownloadPng={onDownloadPng}
+                  onSharePng={onSharePng}
+                />
+              )}
+            </div>
+
+            {/* Bottom Kinetic Marquee Banner */}
+            {slide < SLIDE_COUNT - 1 && (
+              <MarqueeRibbon text={marqueeText} bg={theme.marqueeBg} fg={theme.marqueeFg} />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 };
