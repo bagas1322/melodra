@@ -7,8 +7,14 @@ class AudioEngine {
   private fadeTimer: number | null = null;
 
   constructor() {
-    this.audio = new Audio();
+    this.audio = document.createElement("audio");
     this.audio.preload = "auto";
+    this.audio.setAttribute("playsinline", "true");
+    this.audio.setAttribute("webkit-playsinline", "true");
+    this.audio.style.display = "none";
+    if (typeof document !== "undefined" && document.body) {
+      document.body.appendChild(this.audio);
+    }
     this.preloadAudio = new Audio();
     this.preloadAudio.preload = "auto";
     this.preloadAudio.muted = true;

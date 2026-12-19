@@ -232,10 +232,30 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       try {
         const preferMp4 = !audioEngine.canPlayWebmOpus();
         const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
+        // Di mobile (iOS/Android), prioritaskan direct audio/mp4 (3–4 MB) dari API backend
+        // agar musik tetap jalan di background / layar mati & lock-screen control aktif.
+        if (isMobile) {
+          try {
+            const { streamUrl, meta } = await fetchAudioStream(track, "m4a", false);
+            if (playRequestIdRef.current !== reqId) return;
+            if (!meta.isPreview) {
+              youtubeIframeEngine.stop();
+              activePlaybackSourceRef.current = "audio";
+              await audioEngine.load(streamUrl, true, settings.crossfadeSeconds);
+              if (playRequestIdRef.current !== reqId) return;
+              markPlaying(meta.duration);
+              return;
+            }
+          } catch {
+            // Lanjut ke Piped/Invidious & YouTube IFrame di bawah.
+          }
+        }
+
         const resolved = await resolveAudioSource(track, settings.streamQuality, { preferMp4 });
         if (playRequestIdRef.current !== reqId) return;
 
-        // 1. Jalur utama: direct HTML5 <audio> dari Piped / Invidious / Offline cache (mendukung background play).
+        // 1. Direct HTML5 <audio> dari Piped / Invidious / Offline cache (mendukung background play).
         if (resolved?.mode === "stream" && resolved.streamUrl) {
           try {
             youtubeIframeEngine.stop();
@@ -253,8 +273,8 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
           }
         }
 
-        // 2. Di mobile, prioritaskan direct <audio> dari backend API agar musik tetap jalan di background/layar mati.
-        if (isMobile || !resolved?.videoId) {
+        // 2. Fallback bonus ke API backend jika belum dicoba (desktop).
+        if (!isMobile && !resolved?.videoId) {
           try {
             const { streamUrl, meta } = await fetchAudioStream(
               track,
