@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Columns2, Disc3, Shirt, Square } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { FORMAT_DURATION } from "../data/constants";
+import { useAutoScrollLyrics } from "../hooks/useAutoScrollLyrics";
 import { fetchVideoStream } from "../services/api";
 import { useMelodra } from "../store/useMelodraStore";
 import { DesktopPlayerLayout } from "../types/music";
@@ -134,11 +135,13 @@ export const NowPlayingPage: React.FC = () => {
     return idx;
   }, [lyrics, currentTime]);
 
-  useEffect(() => {
-    if (mediaMode === "lyrics" && activeLyricRef.current) {
-      activeLyricRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, [activeLyricIndex, mediaMode]);
+  const {
+    containerRef: lyricsContainerRef,
+    setLineRef,
+    userScrolling: isUserScrollingLyrics,
+    handleUserScrollIntent,
+    resumeAndScroll: resumeLyricsAutoScroll,
+  } = useAutoScrollLyrics(currentTrack?.id, activeLyricIndex, Boolean(lyrics?.synced));
 
   if (!currentTrack) {
     return (
@@ -232,8 +235,16 @@ export const NowPlayingPage: React.FC = () => {
       <div className={compact ? "space-y-4 py-10" : "space-y-5 py-12"}>
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
+          const isPast = lyrics.synced && idx < activeLyricIndex;
           const dist = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
-          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.0, dist * 1.05);
+          const blurPx =
+            !lyrics.synced || isActive
+              ? 0
+              : isPast
+                ? 0
+                : dist === 1
+                  ? 0.5
+                  : 1.5;
           const isLightSurface =
             settings.theme === "warm-paper" ||
             settings.theme === "pure-mist" ||
@@ -255,17 +266,26 @@ export const NowPlayingPage: React.FC = () => {
             ? 0.9
             : isActive
               ? 1
-              : dist === 1
-                ? 0.54
-                : dist === 2
-                  ? 0.32
-                  : 0.16;
+              : isPast
+                ? 0.35
+                : dist === 1
+                  ? 0.55
+                  : 0.3;
+          const scaleVal = isActive ? 1.03 : isPast ? 0.98 : dist === 1 ? 0.98 : 0.96;
           return (
             <button
               key={`${idx}-${line.time}`}
-              ref={isActive ? activeLyricRef : null}
+              ref={(node) => {
+                setLineRef(idx, node);
+                if (isActive) activeLyricRef.current = node;
+              }}
               type="button"
-              onClick={() => lyrics.synced && seek(line.time)}
+              onClick={() => {
+                if (lyrics.synced) {
+                  seek(line.time);
+                  resumeLyricsAutoScroll();
+                }
+              }}
               onDoubleClick={() => {
                 if (line.text?.trim()) {
                   navigate(`/share-lyrics?line=${encodeURIComponent(line.text.trim())}`);
@@ -309,8 +329,8 @@ export const NowPlayingPage: React.FC = () => {
                       color: isLightSurface ? "#141413" : "#FFFFFF",
                       opacity: opacityVal,
                       filter: blurPx > 0 ? `blur(${blurPx}px)` : "none",
-                      transform: `translate3d(0,0,0) scale(${dist === 1 ? 0.97 : 0.94})`,
-                      transition: "opacity 280ms ease, filter 340ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)",
+                      transform: `translate3d(0,0,0) scale(${scaleVal})`,
+                      transition: "opacity 360ms ease, filter 380ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }
               }
             >
@@ -712,15 +732,36 @@ export const NowPlayingPage: React.FC = () => {
             </div>
 
             {/* Right Synced Lyrics — 100% seamless transparent with CSS mask-image fade */}
-            <div
-              className="col-span-6 h-[72dvh] overflow-y-auto no-scrollbar px-4 py-12"
-              style={{
-                background: "transparent",
-                maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
-                WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
-              }}
-            >
-              {renderLyricsList()}
+            <div className="relative col-span-6 h-[72dvh]">
+              <div
+                ref={lyricsContainerRef}
+                onWheel={handleUserScrollIntent}
+                onTouchMove={handleUserScrollIntent}
+                className="w-full h-full overflow-y-auto no-scrollbar px-4 py-16"
+                style={{
+                  background: "transparent",
+                  maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                  WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                }}
+              >
+                {renderLyricsList()}
+              </div>
+
+              <AnimatePresence>
+                {isUserScrollingLyrics && lyrics?.synced && (
+                  <motion.button
+                    type="button"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    onClick={resumeLyricsAutoScroll}
+                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs font-bold shadow-lg cursor-pointer"
+                    style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                  >
+                    ↓ {isId ? "Kembali ke Lirik" : "Back to Lyrics"}
+                  </motion.button>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         )}
@@ -1119,13 +1160,37 @@ export const NowPlayingPage: React.FC = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.22 }}
-                className="h-full w-full overflow-y-auto no-scrollbar px-6 py-16"
-                style={{
-                  maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
-                  WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
-                }}
+                className="relative h-full w-full"
               >
-                {renderLyricsList()}
+                <div
+                  ref={lyricsContainerRef}
+                  onWheel={handleUserScrollIntent}
+                  onTouchMove={handleUserScrollIntent}
+                  className="h-full w-full overflow-y-auto no-scrollbar px-6 py-16"
+                  style={{
+                    background: "transparent",
+                    maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                    WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                  }}
+                >
+                  {renderLyricsList()}
+                </div>
+
+                <AnimatePresence>
+                  {isUserScrollingLyrics && lyrics?.synced && (
+                    <motion.button
+                      type="button"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      onClick={resumeLyricsAutoScroll}
+                      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs font-bold shadow-lg cursor-pointer"
+                      style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                    >
+                      ↓ {isId ? "Kembali ke Lirik" : "Back to Lyrics"}
+                    </motion.button>
+                  )}
+                </AnimatePresence>
               </motion.div>
             )}
 
