@@ -260,19 +260,19 @@ export const NowPlayingPage: React.FC = () => {
     }
     return (
       <div
-        className={compact ? "space-y-4" : "space-y-5"}
-        style={{ paddingTop: "35vh", paddingBottom: "45vh" }}
+        className={compact ? "space-y-5" : "space-y-6"}
+        style={{ paddingTop: "16%", paddingBottom: "42%" }}
       >
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
-          const isPast = lyrics.synced && idx < activeLyricIndex;
+          const dist = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
           const isLightSurface =
             settings.theme === "warm-paper" ||
             settings.theme === "pure-mist" ||
             settings.theme === "matcha-paper" ||
             settings.theme === "blush-stone";
           const fillActiveColor = isLightSurface ? "#111110" : "#FFFFFF";
-          const fillDimColor = isLightSurface ? "rgba(17,17,16,0.35)" : "rgba(255,255,255,0.40)";
+          const fillDimColor = isLightSurface ? "rgba(17,17,16,0.28)" : "rgba(255,255,255,0.34)";
 
           const nextLineTime =
             lyrics.synced && idx + 1 < lyrics.lines.length
@@ -283,15 +283,18 @@ export const NowPlayingPage: React.FC = () => {
           const lineDur = Math.max(1.0, Math.min(14, nextLineTime - line.time));
           const elapsedInLine = Math.max(0, Math.min(lineDur, currentTime - line.time));
 
-          // Spotify-style 3-tier contrast: past (0.40), active (1.0), upcoming (0.80)
+          // Authentic Apple Music depth hierarchy: sharp active + progressive blur/fade
           const opacityVal = !lyrics.synced
             ? 0.9
             : isActive
               ? 1
-              : isPast
-                ? 0.4
-                : 0.8;
-          const scaleVal = isActive ? 1.03 : 1;
+              : dist === 1
+                ? 0.42
+                : dist === 2
+                  ? 0.25
+                  : 0.14;
+          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.8, dist * 1.2);
+          const scaleVal = isActive ? 1.02 : 0.98;
           return (
             <button
               key={`${idx}-${line.time}`}
@@ -333,10 +336,10 @@ export const NowPlayingPage: React.FC = () => {
                   lyricPressTimerRef.current = null;
                 }
               }}
-              className={`block w-full text-left font-display leading-snug origin-left cursor-pointer hover:underline hover:opacity-100 transition-opacity duration-200 ${
+              className={`block w-full text-left font-display font-bold leading-[1.2] tracking-[-0.02em] origin-left cursor-pointer hover:opacity-90 transition-opacity duration-200 ${
                 isActive
-                  ? "lyric-fill-active text-2xl sm:text-3xl font-bold my-4"
-                  : "text-lg sm:text-xl font-semibold"
+                  ? "lyric-fill-active text-[1.65rem] sm:text-[2.15rem] my-2"
+                  : "text-[1.4rem] sm:text-[1.8rem]"
               }`}
               style={
                 isActive
@@ -351,8 +354,9 @@ export const NowPlayingPage: React.FC = () => {
                   : {
                       color: isLightSurface ? "#111110" : "#FFFFFF",
                       opacity: opacityVal,
+                      filter: blurPx > 0 ? `blur(${blurPx}px)` : "none",
                       transform: `translate3d(0,0,0) scale(${scaleVal})`,
-                      transition: "opacity 200ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)",
+                      transition: "opacity 360ms ease, filter 400ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
                     }
               }
             >
