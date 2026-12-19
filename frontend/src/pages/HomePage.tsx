@@ -145,19 +145,24 @@ export const HomePage: React.FC = () => {
         </div>
       </header>
 
-      {/* Trending Sekarang — Big Swipeable Horizontal Grid */}
+      {/* Trending Sekarang — Elevated Swipeable Editorial Carousel */}
       {charts.length > 0 && (
-        <section className="space-y-3">
+        <section className="space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
-              {isId ? "Trending Sekarang" : "Trending Now"}
-            </h2>
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+                {isId ? "Trending Sekarang" : "Trending Now"}
+              </h2>
+              <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                {isId ? "Paling banyak diputar minggu ini" : "Most played tracks this week"}
+              </p>
+            </div>
             <div className="hidden sm:flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => scrollTrending(-1)}
                 aria-label="Geser kiri"
-                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-colors hover:opacity-80"
                 style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
               >
                 <ChevronLeft size={16} />
@@ -166,7 +171,7 @@ export const HomePage: React.FC = () => {
                 type="button"
                 onClick={() => scrollTrending(1)}
                 aria-label="Geser kanan"
-                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-colors hover:opacity-80"
                 style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
               >
                 <ChevronRight size={16} />
@@ -175,38 +180,48 @@ export const HomePage: React.FC = () => {
           </div>
           <div
             ref={trendingScrollRef}
-            className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
+            className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1.5"
           >
-            {charts.slice(0, 8).map((track) => (
+            {charts.slice(0, 10).map((track, idx) => (
               <motion.button
                 key={`trending-${track.id}`}
                 type="button"
-                whileTap={{ scale: 0.97 }}
+                whileTap={{ scale: 0.96 }}
                 onClick={() => {
                   void playTrack(track, charts);
                   navigate("/now-playing");
                 }}
-                className="trending-card group relative w-[220px] sm:w-[250px] shrink-0 snap-start rounded-3xl overflow-hidden border text-left cursor-pointer melodra-glass"
-                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
+                className="trending-card group relative w-[184px] sm:w-[214px] shrink-0 snap-start rounded-2xl overflow-hidden border text-left cursor-pointer melodra-glass flex flex-col"
+                style={{
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--surface)",
+                  boxShadow: "0 8px 24px rgba(15,23,42,0.06)",
+                }}
               >
-                <div className="relative aspect-square w-full overflow-hidden">
+                <div className="relative aspect-square w-full overflow-hidden bg-neutral-200">
                   <img
                     src={track.cover}
                     alt={track.title}
+                    loading="lazy"
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
+                  {/* Rank badge */}
+                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-black/60 text-white tracking-wide">
+                    #{idx + 1}
+                  </span>
+                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
                   <span
-                    className="absolute right-3 bottom-3 w-11 h-11 rounded-full flex items-center justify-center shadow-xl"
+                    className="absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:scale-105"
                     style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                   >
-                    <Play size={16} fill="currentColor" />
+                    <Play size={14} fill="currentColor" className="translate-x-[1px]" />
                   </span>
                 </div>
-                <div className="p-3.5">
-                  <p className="font-display text-sm font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                <div className="p-3 flex flex-col gap-0.5 flex-1">
+                  <p className="font-display text-[13.5px] font-bold truncate leading-snug" style={{ color: "var(--text-primary)" }}>
                     {track.title}
                   </p>
-                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  <p className="text-[11.5px] truncate" style={{ color: "var(--text-secondary)" }}>
                     {track.artist}
                   </p>
                 </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Disc3, Globe2, MapPin, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { DiscoverPayload, DiscoverPlaylist, fetchDiscover } from "../services/api";
+import { DiscoverPayload, DiscoverPlaylist, fetchDiscover, searchCatalogGrouped } from "../services/api";
 import { useMelodra } from "../store/useMelodraStore";
 import { ErrorState, LoadingState } from "../components/common/StateViews";
 
@@ -77,14 +77,52 @@ export const DiscoverPage: React.FC = () => {
 
   const [tab, setTab] = useState<DiscoverTab>("all");
   const [data, setData] = useState<DiscoverPayload | null>(null);
+  const [officialArtists, setOfficialArtists] = useState<DiscoverPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const FEATURED_ARTIST_QUERIES = [
+    "Sheila On 7",
+    "Tulus",
+    "Hindia",
+    "Dewa 19",
+    "Bernadya",
+    "NIKI",
+    "The Weeknd",
+    "Billie Eilish",
+    "Bruno Mars",
+    "Sabrina Carpenter",
+  ];
 
   const load = () => {
     setLoading(true);
     setError(null);
-    fetchDiscover()
-      .then(setData)
+    Promise.all([
+      fetchDiscover(),
+      Promise.allSettled(FEATURED_ARTIST_QUERIES.map((q) => searchCatalogGrouped(q, 2))),
+    ])
+      .then(([discoverData, artistRes]) => {
+        setData(discoverData);
+        const mapped: DiscoverPlaylist[] = [];
+        const seen = new Set<string>();
+        artistRes.forEach((res, idx) => {
+          if (res.status !== "fulfilled") return;
+          const match =
+            res.value.artists.find(
+              (a) => a.name.toLowerCase() === FEATURED_ARTIST_QUERIES[idx].toLowerCase()
+            ) || res.value.artists[0];
+          if (!match || !match.picture || seen.has(match.id)) return;
+          seen.add(match.id);
+          mapped.push({
+            id: `artist:${match.id}`,
+            title: `${match.name} — Essentials`,
+            creator: "YouTube Music · Official Artist",
+            cover: match.picture,
+            trackCount: 25,
+          });
+        });
+        setOfficialArtists(mapped);
+      })
       .catch(() =>
         setError(
           isId
@@ -107,7 +145,13 @@ export const DiscoverPage: React.FC = () => {
     { id: "artis", label: isId ? "Artis" : "Artists", Icon: Sparkles },
   ];
 
-  const openPlaylist = (id: string) => navigate(`/playlist/${encodeURIComponent(id)}`);
+  const openPlaylist = (id: string) => {
+    if (id.startsWith("artist:")) {
+      navigate(`/artist/${encodeURIComponent(id.replace("artist:", ""))}`);
+      return;
+    }
+    navigate(`/playlist/${encodeURIComponent(id)}`);
+  };
 
   return (
     <motion.div
@@ -158,13 +202,17 @@ export const DiscoverPage: React.FC = () => {
         <div className="space-y-10">
           {(tab === "all" || tab === "artis") && (
             <PlaylistGridSection
-              title={isId ? "Playlist Artis Pilihan" : "Artist Essentials"}
+              title={isId ? "Playlist Artis Resmi (YouTube Music)" : "Official Artist Playlists"}
               subtitle={
                 isId
-                  ? "Koleksi terbaik dari musisi populer dalam satu daftar putar."
-                  : "Signature tracks from popular artists in one playlist."
+                  ? "Langsung dari profil resmi musisi — bukan playlist buatan pengguna lain."
+                  : "Direct from official artist profiles, not user-made playlists."
               }
-              items={data.artistEssentials}
+              items={
+                officialArtists.length > 0
+                  ? officialArtists
+                  : (data.artistEssentials || []).filter((pl) => pl.id.startsWith("artist:"))
+              }
               onOpen={openPlaylist}
               isId={isId}
             />

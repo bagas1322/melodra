@@ -487,35 +487,67 @@ def _dedupe_playlists(items: list[dict[str, Any]], limit: int) -> list[dict[str,
     return out
 
 
+async def _fetch_official_artist_playlist(
+    client: httpx.AsyncClient, artist_name: str
+) -> dict[str, Any] | None:
+    try:
+        resp = await client.get(
+            f"{DEEZER_BASE}/search/artist",
+            params={"q": artist_name, "limit": 3},
+        )
+        if resp.status_code != 200:
+            return None
+        items = resp.json().get("data") or []
+        if not items:
+            return None
+        # Prefer exact case-insensitive match
+        target = artist_name.strip().lower()
+        chosen = next(
+            (a for a in items if str(a.get("name") or "").strip().lower() == target),
+            items[0],
+        )
+        aid = str(chosen.get("id") or "")
+        cover = chosen.get("picture_xl") or chosen.get("picture_big") or chosen.get("picture_medium") or ""
+        name = chosen.get("name") or artist_name
+        if not aid or not cover:
+            return None
+        return {
+            "id": f"artist:{aid}",
+            "title": f"{name} — Artist Radio",
+            "creator": "YouTube Music · Official Artist",
+            "cover": cover,
+            "trackCount": 25,
+        }
+    except httpx.HTTPError:
+        return None
+
+
 async def get_discover_playlists() -> dict[str, Any]:
     import asyncio
 
-    key = make_key("discover_playlists_v1")
+    key = make_key("discover_playlists_v2")
     cached = _catalog_cache.get(key)
     if cached is not None:
         return cached
 
+    official_artists = [
+        "Sheila On 7",
+        "Tulus",
+        "Hindia",
+        "Dewa 19",
+        "Bernadya",
+        "NIKI",
+        "The Weeknd",
+        "Billie Eilish",
+        "Bruno Mars",
+        "SZA",
+        "Sabrina Carpenter",
+        "Laufey",
+    ]
+
     async with httpx.AsyncClient(timeout=10.0) as client:
-        (
-            ess_1,
-            ess_2,
-            ess_3,
-            ess_4,
-            ess_5,
-            ess_6,
-            nasional_a,
-            nasional_b,
-            intl_a,
-            intl_b,
-            dj_a,
-            dj_b,
-        ) = await asyncio.gather(
-            _search_playlists(client, "Sheila On 7", 3),
-            _search_playlists(client, "Tulus", 3),
-            _search_playlists(client, "Hindia", 3),
-            _search_playlists(client, "The Weeknd", 3),
-            _search_playlists(client, "Billie Eilish", 3),
-            _search_playlists(client, "NIKI", 3),
+        artist_results, nasional_a, nasional_b, intl_a, intl_b, dj_a, dj_b = await asyncio.gather(
+            asyncio.gather(*[_fetch_official_artist_playlist(client, name) for name in official_artists]),
             _search_playlists(client, "Hits Indonesia", 10),
             _search_playlists(client, "Lagu Indonesia Populer", 10),
             _search_playlists(client, "Today Top Hits", 10),
@@ -524,10 +556,7 @@ async def get_discover_playlists() -> dict[str, Any]:
             _search_playlists(client, "EDM Club Party", 10),
         )
 
-    artist_essentials = _dedupe_playlists(
-        [x for grp in (ess_1[:2], ess_2[:2], ess_3[:2], ess_4[:2], ess_5[:2], ess_6[:2]) for x in grp],
-        12,
-    )
+    artist_essentials = [a for a in artist_results if a is not None]
     nasional = _dedupe_playlists(nasional_a + nasional_b, 12)
     internasional = _dedupe_playlists(intl_a + intl_b, 12)
     dj = _dedupe_playlists(dj_a + dj_b, 12)
