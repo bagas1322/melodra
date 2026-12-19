@@ -114,7 +114,7 @@ async def discover() -> dict:
 @app.get("/charts")
 async def charts(
     region: str = Query("global", pattern="^(global|id)$"),
-    limit: int = Query(15, ge=1, le=30),
+    limit: int = Query(15, ge=1, le=50),
 ) -> dict:
     tracks = await get_charts(region=region, limit=limit)
     return {"region": region, "tracks": tracks}

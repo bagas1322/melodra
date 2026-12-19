@@ -46,8 +46,8 @@ export const HomePage: React.FC = () => {
   const loadCharts = (region: "id" | "global") => {
     setChartsLoading(true);
     setChartsError(null);
-    // Fetch a larger pool (35) and shuffle dynamically so every refresh feels fresh
-    fetchCharts(region, 35)
+    // Fetch a larger pool (30 — matches API max) and shuffle dynamically so every refresh feels fresh
+    fetchCharts(region, 30)
       .then((res) => {
         const pool = [...res];
         for (let i = pool.length - 1; i > 0; i--) {
