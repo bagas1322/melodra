@@ -178,6 +178,9 @@ def _extract_audio_sync(
         "cachedir": False,
         "nocheckcertificate": True,
     }
+    proxy_url = (os.getenv("YTDLP_PROXY") or "").strip()
+    if proxy_url:
+        base_opts["proxy"] = proxy_url
 
     # Fail fast & keep profile count minimal so buffering never stalls for 15s on repeated bot checks.
     profiles: list[dict[str, Any]] = []
@@ -283,6 +286,59 @@ def _extract_muted_video_sync(query: str) -> dict[str, Any] | None:
         raise RuntimeError(f"yt-dlp video extraction failed: {exc}") from exc
 
 
+async def _fallback_audius(title: str, artist: str, expected_duration: int = 0) -> dict[str, Any] | None:
+    query = f"{artist} {title}".strip()
+    if not query:
+        return None
+    title_words = [w for w in title.lower().split() if len(w) > 2]
+    async with httpx.AsyncClient(timeout=6.0) as client:
+        try:
+            resp = await client.get(
+                "https://discoveryprovider.audius.co/v1/tracks/search",
+                params={"query": query, "app_name": "Melodra", "limit": 5},
+            )
+            if resp.status_code != 200:
+                return None
+            items = resp.json().get("data") or []
+            for item in items:
+                if not item.get("is_streamable") or item.get("is_delete"):
+                    continue
+                item_id = str(item.get("id") or "")
+                item_title = str(item.get("title") or "")
+                dur = int(item.get("duration") or 0)
+                if not item_id or dur <= 35:
+                    continue
+                if title_words and not any(w in item_title.lower() for w in title_words):
+                    continue
+                if expected_duration > 30 and abs(dur - expected_duration) > 45:
+                    continue
+                stream_url = f"https://discoveryprovider.audius.co/v1/tracks/{item_id}/stream?app_name=Melodra"
+                cache_key = f"aud_{item_id}"
+                entry = {
+                    "id": item_id,
+                    "cacheKey": cache_key,
+                    "title": item_title or title,
+                    "channel": str((item.get("user") or {}).get("name") or artist),
+                    "duration": dur,
+                    "url": stream_url,
+                    "ext": "mp3",
+                    "mime": "audio/mpeg",
+                    "abr": 128,
+                    "http_headers": {},
+                    "thumbnail": "",
+                    "webpage_url": "",
+                    "isPreview": False,
+                    "trackTitle": title,
+                    "trackArtist": artist,
+                    "quality": "standard",
+                }
+                _by_id_cache.set(cache_key, entry)
+                return entry
+        except httpx.HTTPError:
+            pass
+    return None
+
+
 async def _fallback_preview(title: str, artist: str) -> dict[str, Any] | None:
     query = f"{artist} {title}".strip()
     async with httpx.AsyncClient(timeout=8.0) as client:
@@ -366,6 +422,12 @@ async def resolve_audio_stream(
                 logger.warning("Audio fallback failed for query %r: %s", query, exc)
                 if "sign in to confirm" in msg or "not a bot" in msg:
                     break
+
+        # Try Audius full-track stream before falling back to 30s preview.
+        audius = await _fallback_audius(title, artist, expected_duration)
+        if audius:
+            _stream_cache.set(key, audius)
+            return audius
 
         # Last-resort fallback so playback still produces audio if yt-dlp is blocked/rate-limited.
         return await _fallback_preview(title, artist)
