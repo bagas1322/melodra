@@ -35,11 +35,11 @@ export function useAutoScrollLyrics(
       const activeEl = lineRefs.current[idx];
       if (!activeEl) return;
 
-      // Exact position inside scroll container regardless of offsetParent nesting
+      // Exact position inside scroll container locked at ~38% focus zone
       const containerRect = container.getBoundingClientRect();
       const elRect = activeEl.getBoundingClientRect();
       const relativeTop = elRect.top - containerRect.top + container.scrollTop;
-      const targetTop = relativeTop - container.clientHeight * 0.4 + activeEl.clientHeight / 2;
+      const targetTop = relativeTop - container.clientHeight * 0.38 + activeEl.clientHeight / 2;
 
       isAutoScrollingRef.current = true;
       if (autoScrollFlagTimerRef.current) window.clearTimeout(autoScrollFlagTimerRef.current);
@@ -49,7 +49,7 @@ export function useAutoScrollLyrics(
       });
       autoScrollFlagTimerRef.current = window.setTimeout(() => {
         isAutoScrollingRef.current = false;
-      }, 650);
+      }, 600);
     },
     []
   );
