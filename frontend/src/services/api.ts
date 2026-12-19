@@ -2,9 +2,7 @@ import { GroupedSearchResults, LyricsPayload, StreamQuality, Track } from "../ty
 
 const DEFAULT_PROD_API = "https://melodra-api-production.up.railway.app";
 const ENV_API = ((import.meta.env.VITE_API_BASE as string | undefined) || "").trim();
-const API_BASE = (
-  ENV_API || (import.meta.env.DEV ? "/api" : DEFAULT_PROD_API)
-).replace(/\/+$/, "");
+const API_BASE = (ENV_API || DEFAULT_PROD_API).replace(/\/+$/, "");
 
 const CATALOG_CACHE_PREFIX = "melodra_cat_v1:";
 const CATALOG_CACHE_TTL_MS = 15 * 60 * 1000;
