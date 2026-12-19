@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +27,30 @@ from services.catalog import (
 )
 from services.lyrics import clear_lyrics_cache, fetch_lyrics
 
-app = FastAPI(title="Melodra API", version="1.1.0")
+_proxy_client: httpx.AsyncClient | None = None
+
+
+def _get_proxy_client() -> httpx.AsyncClient:
+    global _proxy_client
+    if _proxy_client is None or _proxy_client.is_closed:
+        _proxy_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=8.0, read=25.0, write=10.0, pool=8.0),
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=20, keepalive_expiry=60.0),
+        )
+    return _proxy_client
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    global _proxy_client
+    if _proxy_client is not None and not _proxy_client.is_closed:
+        await _proxy_client.aclose()
+        _proxy_client = None
+
+
+app = FastAPI(title="Melodra API", version="1.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -171,36 +195,34 @@ async def audio_proxy(
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-        )
+        ),
+        "Accept-Encoding": "identity",
     }
     cached_headers = get_cached_headers(url)
     for k, v in cached_headers.items():
-        if k.lower() not in ("host", "content-length"):
+        if k.lower() not in ("host", "content-length", "accept-encoding"):
             headers[k] = v
 
     range_header = request.headers.get("range")
     if range_header:
         headers["Range"] = range_header
 
-    client = httpx.AsyncClient(timeout=25.0, follow_redirects=True)
+    client = _get_proxy_client()
     try:
         req = client.build_request("GET", url, headers=headers)
         upstream = await client.send(req, stream=True)
     except httpx.HTTPError as exc:
-        await client.aclose()
         raise HTTPException(status_code=502, detail=f"Upstream connection error: {exc}") from exc
 
     if upstream.status_code not in (200, 206):
         status = upstream.status_code
         await upstream.aclose()
-        await client.aclose()
         raise HTTPException(status_code=status, detail=f"Upstream audio returned HTTP {status}.")
 
     upstream_ct = (upstream.headers.get("content-type") or "").lower()
     # Reject HTML/JSON responses so the browser <audio> tag never fails with "no supported source".
     if upstream_ct.startswith("text/") or "application/json" in upstream_ct:
         await upstream.aclose()
-        await client.aclose()
         raise HTTPException(status_code=502, detail="Upstream did not return a valid media stream.")
 
     normalized_ct = upstream.headers.get("content-type", "audio/mp4")
@@ -220,11 +242,10 @@ async def audio_proxy(
 
     async def body_stream():
         try:
-            async for chunk in upstream.aiter_bytes(chunk_size=131072):
+            async for chunk in upstream.aiter_bytes(chunk_size=65536):
                 yield chunk
         finally:
             await upstream.aclose()
-            await client.aclose()
 
     return StreamingResponse(
         body_stream(),

@@ -13,11 +13,12 @@ logger = logging.getLogger("melodra.audio")
 _stream_cache: TTLCache[dict[str, Any]] = TTLCache(default_ttl=2700, max_size=240)
 _video_cache: TTLCache[dict[str, Any]] = TTLCache(default_ttl=2700, max_size=120)
 _by_id_cache: TTLCache[dict[str, Any]] = TTLCache(default_ttl=3600, max_size=400)
+_inflight: dict[str, asyncio.Task[dict[str, Any] | None]] = {}
 
 QUALITY_FORMAT_MAP: dict[str, str] = {
     "data_saver": "worstaudio[ext=webm]/worstaudio[ext=m4a]/bestaudio[abr<=64]/bestaudio/best",
-    "youtube": "bestaudio[ext=webm][abr<=256]/bestaudio[ext=m4a]/bestaudio/best",
-    "standard": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+    "youtube": "bestaudio[ext=webm][abr<=160]/bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+    "standard": "bestaudio[ext=webm][abr<=160]/bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
     "cd": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
     "hi_res": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
     "atmos": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
@@ -38,8 +39,9 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
         "skip_download": True,
         "extract_flat": False,
         "default_search": "ytsearch1",
-        "socket_timeout": 15,
-        "retries": 2,
+        "socket_timeout": 10,
+        "retries": 1,
+        "cachedir": False,
         "nocheckcertificate": True,
     }
     cookies_file = (os.getenv("YTDLP_COOKIES_FILE") or "").strip()
@@ -88,8 +90,9 @@ def _extract_muted_video_sync(query: str) -> dict[str, Any] | None:
         "noplaylist": True,
         "skip_download": True,
         "default_search": "ytsearch1",
-        "socket_timeout": 15,
-        "retries": 2,
+        "socket_timeout": 10,
+        "retries": 1,
+        "cachedir": False,
         "nocheckcertificate": True,
     }
     try:
@@ -167,28 +170,42 @@ async def resolve_audio_stream(
         cached = _stream_cache.get(key)
         if cached:
             return cached
-    candidates = [
-        f"{artist} {title} official audio".strip(),
-        f"{title} {artist} audio".strip(),
-        f"{artist} {title}".strip(),
-    ]
-    for query in candidates:
-        try:
-            result = await asyncio.to_thread(_extract_audio_sync, query, quality)
-            if result:
-                result["isPreview"] = False
-                result["trackTitle"] = title
-                result["trackArtist"] = artist
-                result["quality"] = quality
-                _stream_cache.set(key, result)
-                if result.get("cacheKey"):
-                    _by_id_cache.set(result["cacheKey"], result)
-                return result
-        except RuntimeError as exc:
-            logger.warning("Audio fallback failed for query %r: %s", query, exc)
+        existing = _inflight.get(key)
+        if existing and not existing.done():
+            return await asyncio.shield(existing)
 
-    # Last-resort fallback so playback still produces audio if yt-dlp is blocked/rate-limited.
-    return await _fallback_preview(title, artist)
+    async def _run() -> dict[str, Any] | None:
+        candidates = [
+            f"{artist} {title} official audio".strip(),
+            f"{title} {artist} audio".strip(),
+            f"{artist} {title}".strip(),
+        ]
+        for query in candidates:
+            try:
+                result = await asyncio.to_thread(_extract_audio_sync, query, quality)
+                if result:
+                    result["isPreview"] = False
+                    result["trackTitle"] = title
+                    result["trackArtist"] = artist
+                    result["quality"] = quality
+                    _stream_cache.set(key, result)
+                    if result.get("cacheKey"):
+                        _by_id_cache.set(result["cacheKey"], result)
+                    return result
+            except RuntimeError as exc:
+                logger.warning("Audio fallback failed for query %r: %s", query, exc)
+
+        # Last-resort fallback so playback still produces audio if yt-dlp is blocked/rate-limited.
+        return await _fallback_preview(title, artist)
+
+    task = asyncio.create_task(_run())
+    if not fresh:
+        _inflight[key] = task
+    try:
+        return await task
+    finally:
+        if not fresh and _inflight.get(key) is task:
+            _inflight.pop(key, None)
 
 
 async def resolve_video_stream(title: str, artist: str) -> dict[str, Any] | None:
