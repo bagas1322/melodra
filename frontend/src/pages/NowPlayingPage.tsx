@@ -135,8 +135,16 @@ export const NowPlayingPage: React.FC = () => {
     return idx;
   }, [lyrics, currentTime]);
 
-  const isDesktopViewport =
-    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true;
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+  );
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopViewport(e.matches);
+    setIsDesktopViewport(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   const {
     containerRef: desktopLyricsRef,
@@ -287,6 +295,7 @@ export const NowPlayingPage: React.FC = () => {
           return (
             <button
               key={`${idx}-${line.time}`}
+              data-lyric-active={isActive ? "true" : "false"}
               ref={(node) => {
                 if (scope === "desktop") setDesktopLineRef(idx, node);
                 else setMobileLineRef(idx, node);

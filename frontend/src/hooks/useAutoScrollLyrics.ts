@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Auto-scroll lirik bergaya Apple Music dengan ref terpisah untuk Desktop/Mobile:
- * - Menghitung target scroll akurat relatif terhadap scroll container (tanpa bug offsetParent).
- * - Flag isAutoScrollingRef mencegah scroll otomatis dianggap sebagai scroll manual user.
- * - Jeda 3.5 detik saat user scroll manual + tombol "Kembali ke Lirik" yang selalu akurat ke baris aktif.
+ * Bulletproof Spotify/Apple Music-style auto-scroll lyrics hook:
+ * - Never wipes lineRefs on mount or track switch.
+ * - Uses DOM attribute fallback ([data-lyric-active="true"]) so Back to Lyrics ALWAYS finds the active line.
+ * - Tracks prevTrackIdRef so opening an already-playing track jumps straight to the active line instead of 0.
+ * - Separates programmatic scroll (isAutoScrollingRef) from manual user scroll (3.5s pause).
  */
 export function useAutoScrollLyrics(
   trackId: string | undefined,
@@ -12,7 +13,7 @@ export function useAutoScrollLyrics(
   enabled = true
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const lineRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const lineRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const [userScrolling, setUserScrolling] = useState(false);
 
   const manualTimerRef = useRef<number | null>(null);
@@ -20,26 +21,34 @@ export function useAutoScrollLyrics(
   const isAutoScrollingRef = useRef(false);
   const userScrollingRef = useRef(false);
   const activeIndexRef = useRef(activeIndex);
+  const prevTrackIdRef = useRef<string | undefined>(trackId);
   userScrollingRef.current = userScrolling;
   activeIndexRef.current = activeIndex;
 
   const setLineRef = useCallback((index: number, el: HTMLButtonElement | null) => {
-    lineRefs.current[index] = el;
+    if (el) lineRefs.current.set(index, el);
+    else lineRefs.current.delete(index);
   }, []);
 
   const scrollToActiveLine = useCallback(
     (behavior: ScrollBehavior = "smooth", overrideIndex?: number) => {
       const container = containerRef.current;
+      if (!container) return;
+
       const idx = overrideIndex !== undefined ? overrideIndex : activeIndexRef.current;
-      if (!container || idx < 0) return;
-      const activeEl = lineRefs.current[idx];
+      const activeEl =
+        (idx >= 0 ? lineRefs.current.get(idx) : undefined) ||
+        container.querySelector<HTMLButtonElement>('[data-lyric-active="true"]');
+
       if (!activeEl) return;
 
-      // Exact position inside scroll container locked at ~38% focus zone
+      // Exact scroll offset inside container (works regardless of offsetParent or padding)
       const containerRect = container.getBoundingClientRect();
       const elRect = activeEl.getBoundingClientRect();
+      if (containerRect.height <= 0) return;
+
       const relativeTop = elRect.top - containerRect.top + container.scrollTop;
-      const targetTop = relativeTop - container.clientHeight * 0.38 + activeEl.clientHeight / 2;
+      const targetTop = relativeTop - containerRect.height * 0.38 + elRect.height / 2;
 
       isAutoScrollingRef.current = true;
       if (autoScrollFlagTimerRef.current) window.clearTimeout(autoScrollFlagTimerRef.current);
@@ -49,7 +58,7 @@ export function useAutoScrollLyrics(
       });
       autoScrollFlagTimerRef.current = window.setTimeout(() => {
         isAutoScrollingRef.current = false;
-      }, 600);
+      }, behavior === "auto" ? 120 : 650);
     },
     []
   );
@@ -62,7 +71,8 @@ export function useAutoScrollLyrics(
       }
       setUserScrolling(false);
       userScrollingRef.current = false;
-      scrollToActiveLine("smooth", overrideIndex);
+      // Run on next frame so any state/layout flush finishes first
+      window.requestAnimationFrame(() => scrollToActiveLine("smooth", overrideIndex));
     },
     [scrollToActiveLine]
   );
@@ -79,20 +89,24 @@ export function useAutoScrollLyrics(
     }, 3500);
   }, [enabled, scrollToActiveLine]);
 
-  // Auto-track whenever activeIndex changes and user isn't manually peeking
+  // Auto-follow whenever activeIndex changes OR when lyrics become visible/enabled
   useEffect(() => {
-    if (!enabled || activeIndex < 0 || userScrolling) return;
-    scrollToActiveLine("smooth", activeIndex);
-  }, [activeIndex, enabled, userScrolling, scrollToActiveLine]);
+    if (!enabled || activeIndex < 0 || userScrollingRef.current) return;
+    const raf = window.requestAnimationFrame(() => {
+      scrollToActiveLine("smooth", activeIndex);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeIndex, enabled, scrollToActiveLine]);
 
-  // Reset cleanly to top when track changes
+  // Only reset scroll to top when track ACTUALLY changes (never on initial mount of an already-playing track!)
   useEffect(() => {
-    lineRefs.current = [];
+    if (prevTrackIdRef.current === trackId) return;
+    prevTrackIdRef.current = trackId;
     setUserScrolling(false);
     userScrollingRef.current = false;
     if (manualTimerRef.current) window.clearTimeout(manualTimerRef.current);
     const container = containerRef.current;
-    if (container) {
+    if (container && activeIndexRef.current <= 0) {
       isAutoScrollingRef.current = true;
       container.scrollTo({ top: 0, behavior: "smooth" });
       if (autoScrollFlagTimerRef.current) window.clearTimeout(autoScrollFlagTimerRef.current);
