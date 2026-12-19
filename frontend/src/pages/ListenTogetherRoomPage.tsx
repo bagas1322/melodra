@@ -16,6 +16,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { FORMAT_DURATION } from "../data/constants";
 import { useChatNotifications } from "../hooks/useChatNotifications";
 import { searchTracks } from "../services/api";
+import { audioEngine } from "../services/audioEngine";
 import {
   connectToRoom,
   RoomChatMessage,
@@ -106,17 +107,52 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const [searchResults, setSearchResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
 
+  // Start-Together Ready Handshake status shown subtly inside player card
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+
   // Live refs so realtime callbacks never capture stale playback state
   const isPlayingRef = useRef(isPlaying);
   const currentTrackRef = useRef(currentTrack);
   const currentTimeRef = useRef(currentTime);
   const roomQueueRef = useRef(roomQueue);
+  const participantsRef = useRef<RoomParticipant[]>(participants);
   const queueUpdatedAtRef = useRef<number>(0);
+  const syncSeqRef = useRef<number>(0);
+  const lastSyncUpdatedAtRef = useRef<number>(0);
+  const lastHardSeekAtRef = useRef<number>(0);
+  const lastTrackChangeAtRef = useRef<number>(0);
+  const isChangingTrackRef = useRef<boolean>(false);
+  const readySetRef = useRef<{ seq: number; trackId: string; readyIds: Set<string>; timeoutId: number | null }>({
+    seq: 0,
+    trackId: "",
+    readyIds: new Set(),
+    timeoutId: null,
+  });
+  const scrubTimerRef = useRef<number | null>(null);
+  const skipBtnLockRef = useRef<number>(0);
   const scheduledStartRef = useRef<number | null>(null);
   isPlayingRef.current = isPlaying;
   currentTrackRef.current = currentTrack;
   currentTimeRef.current = currentTime;
   roomQueueRef.current = roomQueue;
+  participantsRef.current = participants;
+
+  // Reset playbackRate gently on unmount so normal listening stays at 1.0x
+  useEffect(() => {
+    return () => {
+      try {
+        audioEngine.element.playbackRate = 1.0;
+      } catch {
+        // ignore
+      }
+      if (readySetRef.current.timeoutId) {
+        window.clearTimeout(readySetRef.current.timeoutId);
+      }
+      if (scrubTimerRef.current) {
+        window.clearTimeout(scrubTimerRef.current);
+      }
+    };
+  }, []);
 
   // Persist room queue locally so refreshing doesn't wipe it back to 0
   useEffect(() => {
@@ -145,71 +181,235 @@ export const ListenTogetherRoomPage: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => a.addedAt - b.addedAt);
   };
 
+  const isActiveLeader = () => {
+    if (isHost) return true;
+    const list = participantsRef.current;
+    if (list.some((p) => p.isHost)) return false;
+    const sorted = [...list].sort((a, b) => a.id.localeCompare(b.id));
+    return sorted[0]?.id === myId;
+  };
+
+  const waitForAudioReady = (timeoutMs = 4000): Promise<boolean> => {
+    return new Promise((resolve) => {
+      const el = audioEngine.element;
+      if (el.readyState >= 2) {
+        resolve(true);
+        return;
+      }
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        el.removeEventListener("canplay", onReady);
+        el.removeEventListener("loadeddata", onReady);
+        resolve(ok);
+      };
+      const onReady = () => finish(true);
+      const timer = window.setTimeout(() => finish(false), timeoutMs);
+      el.addEventListener("canplay", onReady, { once: true });
+      el.addEventListener("loadeddata", onReady, { once: true });
+    });
+  };
+
+  const emitStartPlaybackIfReady = (seq: number, trackId: string) => {
+    const state = readySetRef.current;
+    if (state.seq !== seq || state.trackId !== trackId) return;
+    const needed = Math.max(1, participantsRef.current.length);
+    if (state.readyIds.size >= needed) {
+      if (state.timeoutId) {
+        window.clearTimeout(state.timeoutId);
+        state.timeoutId = null;
+      }
+      const startAt = Date.now() + 300;
+      connRef.current?.send({
+        type: "startPlayback",
+        trackId,
+        syncSeq: seq,
+        startAt,
+        position: 0,
+        senderId: myId,
+      });
+      scheduleExactStart(trackId, seq, 0, startAt);
+    } else if (isId) {
+      setSyncStatus(`Menunggu peserta lain siap... (${state.readyIds.size}/${needed})`);
+    } else {
+      setSyncStatus(`Waiting for listeners... (${state.readyIds.size}/${needed})`);
+    }
+  };
+
+  const scheduleExactStart = (trackId: string, seq: number, position: number, startAt: number) => {
+    if (seq < syncSeqRef.current) return;
+    syncSeqRef.current = seq;
+    if (scheduledStartRef.current) {
+      window.clearTimeout(scheduledStartRef.current);
+      scheduledStartRef.current = null;
+    }
+    const delay = Math.max(0, Math.min(2000, startAt - Date.now()));
+    const launch = () => {
+      scheduledStartRef.current = null;
+      if (currentTrackRef.current?.id !== trackId && position === 0) return;
+      suppressSyncRef.current = true;
+      const elapsed = Math.max(0, (Date.now() - startAt) / 1000);
+      const targetPos = position + (delay === 0 ? elapsed : 0);
+      seek(targetPos);
+      try {
+        audioEngine.element.playbackRate = 1.0;
+      } catch {
+        // ignore
+      }
+      if (!isPlayingRef.current) {
+        togglePlay();
+      }
+      setSyncStatus(null);
+      setPendingSync(null);
+      window.setTimeout(() => {
+        suppressSyncRef.current = false;
+      }, 300);
+    };
+    if (delay > 30) {
+      scheduledStartRef.current = window.setTimeout(launch, delay);
+    } else {
+      launch();
+    }
+  };
+
+  const prepareTrackForHandshake = (track: Track, seq: number, isInitiator: boolean) => {
+    if (seq < syncSeqRef.current) return;
+    const now = Date.now();
+    if (now - lastTrackChangeAtRef.current < 1800 && seq === syncSeqRef.current) return;
+    syncSeqRef.current = seq;
+    lastTrackChangeAtRef.current = now;
+    isChangingTrackRef.current = true;
+    setSyncStatus(isId ? "Menyiapkan lagu bareng..." : "Preparing track together...");
+    setPendingSync(null);
+
+    if (isInitiator) {
+      if (readySetRef.current.timeoutId) window.clearTimeout(readySetRef.current.timeoutId);
+      const timeoutId = window.setTimeout(() => {
+        const startAt = Date.now() + 300;
+        connRef.current?.send({
+          type: "startPlayback",
+          trackId: track.id,
+          syncSeq: seq,
+          startAt,
+          position: 0,
+          senderId: myId,
+        });
+        scheduleExactStart(track.id, seq, 0, startAt);
+      }, 4500);
+      readySetRef.current = { seq, trackId: track.id, readyIds: new Set(), timeoutId };
+    }
+
+    suppressSyncRef.current = true;
+    void playTrack(track, [track, ...roomQueueRef.current.map((q) => q.track)])
+      .then(async () => {
+        // Keep paused at 0:00 until START_PLAYBACK fires so no one starts early
+        seek(0);
+        if (isPlayingRef.current) togglePlay();
+        await waitForAudioReady(4000);
+        connRef.current?.send({
+          type: "participantReady",
+          trackId: track.id,
+          syncSeq: seq,
+          senderId: myId,
+        });
+        if (isInitiator) {
+          readySetRef.current.readyIds.add(myId);
+          emitStartPlaybackIfReady(seq, track.id);
+        }
+      })
+      .catch(() => {
+        // Never fire next() on local buffer error — offer one-tap retry banner instead
+        setPendingSync({ track, position: 0, isPlaying: true });
+        setSyncStatus(null);
+      })
+      .finally(() => {
+        window.setTimeout(() => {
+          isChangingTrackRef.current = false;
+          suppressSyncRef.current = false;
+        }, 450);
+      });
+  };
+
   const applyRemotePlayback = (
     track: Track | null,
     pos: number,
     shouldPlay: boolean,
     updatedAt: number,
-    startAt?: number
+    startAt?: number,
+    incomingSeq?: number
   ) => {
     if (!track) return;
-    if (scheduledStartRef.current) {
-      window.clearTimeout(scheduledStartRef.current);
-      scheduledStartRef.current = null;
-    }
+    if (updatedAt < lastSyncUpdatedAtRef.current) return;
+    if (typeof incomingSeq === "number" && incomingSeq < syncSeqRef.current) return;
+    lastSyncUpdatedAtRef.current = updatedAt;
 
     const now = Date.now();
-    const delayMs = startAt && startAt > now ? Math.min(2000, startAt - now) : 0;
-    const baseTime = startAt && startAt <= now ? pos + (now - startAt) / 1000 : shouldPlay ? pos + Math.max(0, Math.min(6, (now - updatedAt) / 1000)) : pos;
-    const targetPos = Math.max(0, baseTime);
+    const expectedPos = shouldPlay
+      ? startAt && startAt <= now
+        ? pos + (now - startAt) / 1000
+        : pos + Math.max(0, Math.min(8, (now - updatedAt) / 1000))
+      : pos;
+    const targetPos = Math.max(0, expectedPos);
 
     const isSameTrack = currentTrackRef.current?.id === track.id;
-    suppressSyncRef.current = true;
     if (!isSameTrack) {
+      if (isChangingTrackRef.current) return;
+      suppressSyncRef.current = true;
+      setSyncStatus(isId ? "Menyiapkan audio..." : "Preparing audio...");
       void playTrack(track, [track, ...roomQueueRef.current.map((q) => q.track)])
-        .then(() => {
+        .then(async () => {
+          await waitForAudioReady(3500);
           seek(targetPos);
-          if (!shouldPlay && isPlayingRef.current) {
-            togglePlay();
-          } else if (shouldPlay && delayMs > 80) {
-            if (isPlayingRef.current) togglePlay();
-            scheduledStartRef.current = window.setTimeout(() => {
-              seek(pos);
-              if (!isPlayingRef.current) togglePlay();
-              scheduledStartRef.current = null;
-            }, delayMs);
-          }
+          if (!shouldPlay && isPlayingRef.current) togglePlay();
+          setSyncStatus(null);
         })
         .catch(() => {
           setPendingSync({ track, position: targetPos, isPlaying: shouldPlay });
+          setSyncStatus(null);
+        })
+        .finally(() => {
+          window.setTimeout(() => {
+            suppressSyncRef.current = false;
+          }, 400);
         });
-      // Show one-tap audio unlock banner if browser may block autoplay
       if (shouldPlay && !isHost) {
         setPendingSync({ track, position: targetPos, isPlaying: true });
       }
-    } else {
-      const drift = Math.abs(currentTimeRef.current - targetPos);
-      // Tighter drift correction (>1.0s) so all phones stay locked together
-      if (drift > 1.0) {
-        seek(targetPos);
-      }
-      if (shouldPlay && !isPlayingRef.current) {
-        if (delayMs > 80) {
-          scheduledStartRef.current = window.setTimeout(() => {
-            seek(pos);
-            if (!isPlayingRef.current) togglePlay();
-            scheduledStartRef.current = null;
-          }, delayMs);
-        } else {
-          togglePlay();
-        }
-      } else if (!shouldPlay && isPlayingRef.current) {
-        togglePlay();
-      }
+      return;
     }
-    window.setTimeout(() => {
-      suppressSyncRef.current = false;
-    }, 350);
+
+    // Anti-Stutter Drift Correction:
+    // - Deadzone <= 1.5s: leave playback completely smooth
+    // - Soft sync 1.5s..3.5s: nudge playbackRate gently (0.97 / 1.03)
+    // - Hard seek > 3.5s ONLY with >= 7s cooldown
+    const signedDrift = currentTimeRef.current - targetPos;
+    const absDrift = Math.abs(signedDrift);
+    try {
+      if (shouldPlay && absDrift > 1.5 && absDrift <= 3.5) {
+        audioEngine.element.playbackRate = signedDrift > 0 ? 0.97 : 1.03;
+      } else if (absDrift <= 1.2) {
+        audioEngine.element.playbackRate = 1.0;
+      }
+    } catch {
+      // ignore playbackRate errors on unsupported streams
+    }
+
+    if (absDrift > 3.5 && now - lastHardSeekAtRef.current > 7000) {
+      lastHardSeekAtRef.current = now;
+      suppressSyncRef.current = true;
+      seek(targetPos);
+      window.setTimeout(() => {
+        suppressSyncRef.current = false;
+      }, 350);
+    }
+
+    if (shouldPlay && !isPlayingRef.current) {
+      togglePlay();
+    } else if (!shouldPlay && isPlayingRef.current) {
+      togglePlay();
+    }
   };
 
   useEffect(() => {
@@ -219,6 +419,19 @@ export const ListenTogetherRoomPage: React.FC = () => {
       code,
       me,
       (ev) => {
+        if (ev.type === "participantReady") {
+          if (ev.syncSeq === readySetRef.current.seq && ev.trackId === readySetRef.current.trackId) {
+            readySetRef.current.readyIds.add(ev.senderId);
+            emitStartPlaybackIfReady(ev.syncSeq, ev.trackId);
+          }
+          return;
+        }
+
+        if (ev.type === "startPlayback") {
+          scheduleExactStart(ev.trackId, ev.syncSeq, ev.position, ev.startAt);
+          return;
+        }
+
         if (ev.type === "syncStateRequest") {
           if (ev.senderId === myId) return;
           if (currentTrackRef.current || roomQueueRef.current.length > 0) {
@@ -232,6 +445,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
               updatedAt: Date.now(),
               queue: roomQueueRef.current,
               queueUpdatedAt: queueUpdatedAtRef.current,
+              syncSeq: syncSeqRef.current,
             });
           }
           return;
@@ -251,19 +465,19 @@ export const ListenTogetherRoomPage: React.FC = () => {
             }
           }
           if (ev.currentTrack && (!currentTrackRef.current || (isPlayingRef.current !== ev.isPlaying))) {
-            applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt);
+            applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt, undefined, ev.syncSeq);
           }
           return;
         }
 
         if (ev.type === "syncHeartbeat") {
-          if (ev.senderId === myId || suppressSyncRef.current) return;
+          if (ev.senderId === myId || suppressSyncRef.current || isChangingTrackRef.current) return;
           // Auto-reconcile if queue counts drift apart (e.g. 0 vs 3 songs)
           if (typeof ev.queueCount === "number" && ev.queueCount !== roomQueueRef.current.length) {
             conn.send({ type: "syncStateRequest", senderId: myId });
           }
-          if (ev.currentTrack) {
-            applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt);
+          if (ev.currentTrack && (ev.senderId !== myId)) {
+            applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt, undefined, ev.syncSeq);
           }
           return;
         }
@@ -276,17 +490,19 @@ export const ListenTogetherRoomPage: React.FC = () => {
         }
 
         if (ev.type === "play") {
-          applyRemotePlayback(currentTrackRef.current, ev.position, true, ev.at, ev.startAt);
+          applyRemotePlayback(currentTrackRef.current, ev.position, true, ev.at, ev.startAt, ev.syncSeq);
         } else if (ev.type === "pause") {
           suppressSyncRef.current = true;
           if (isPlayingRef.current) togglePlay();
           window.setTimeout(() => { suppressSyncRef.current = false; }, 250);
         } else if (ev.type === "seek") {
           suppressSyncRef.current = true;
+          lastHardSeekAtRef.current = Date.now();
           seek(ev.position);
           window.setTimeout(() => { suppressSyncRef.current = false; }, 250);
         } else if (ev.type === "changeTrack") {
-          applyRemotePlayback(ev.track, ev.position, true, ev.at, ev.startAt);
+          const seq = ev.syncSeq || syncSeqRef.current + 1;
+          prepareTrackForHandshake(ev.track, seq, false);
         } else if (ev.type === "addQueueItem") {
           queueUpdatedAtRef.current = Math.max(queueUpdatedAtRef.current, Date.now());
           setRoomQueue((prev) => mergeQueueItems(prev, [ev.item]));
@@ -425,25 +641,74 @@ export const ListenTogetherRoomPage: React.FC = () => {
 
   const handleSeekSync = (pos: number) => {
     seek(pos);
-    connRef.current?.send({ type: "seek", position: pos, senderId: myId, at: Date.now() });
+    // Debounce ~400ms so rapid scrubbing only sends the final timestamp
+    if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+    scrubTimerRef.current = window.setTimeout(() => {
+      lastHardSeekAtRef.current = Date.now();
+      connRef.current?.send({
+        type: "seek",
+        position: pos,
+        senderId: myId,
+        at: Date.now(),
+        syncSeq: syncSeqRef.current,
+      });
+      scrubTimerRef.current = null;
+    }, 400);
   };
 
   const handlePlayTrackInRoom = (tr: Track) => {
-    setPendingSync(null);
     const now = Date.now();
-    const startAt = now + 800;
+    // 2s track transition lock prevents multi-skip echo loops
+    if (now - lastTrackChangeAtRef.current < 1800) return;
+    const nextSeq = syncSeqRef.current + 1;
     connRef.current?.send({
       type: "changeTrack",
       track: tr,
       position: 0,
       senderId: myId,
       at: now,
-      startAt,
+      syncSeq: nextSeq,
     });
-    void playTrack(tr, [tr, ...roomQueue.map((q) => q.track)]).then(() => {
-      seek(0);
-    });
+    prepareTrackForHandshake(tr, nextSeq, true);
   };
+
+  const handleSkipRoom = (dir: "prev" | "next") => {
+    const now = Date.now();
+    if (now - skipBtnLockRef.current < 450) return;
+    skipBtnLockRef.current = now;
+    if (roomQueue.length === 0) {
+      if (dir === "prev") playPrev();
+      else playNext();
+      return;
+    }
+    const idx = roomQueue.findIndex((q) => q.track.id === currentTrack?.id);
+    const nextIdx =
+      dir === "next"
+        ? idx === -1
+          ? 0
+          : (idx + 1) % roomQueue.length
+        : idx <= 0
+          ? roomQueue.length - 1
+          : idx - 1;
+    handlePlayTrackInRoom(roomQueue[nextIdx].track);
+  };
+
+  // Single-leader auto-next on track end (Guests never emit auto-next)
+  useEffect(() => {
+    const el = audioEngine.element;
+    const onEndedLeader = () => {
+      if (!isActiveLeader() || roomQueueRef.current.length === 0) return;
+      if (Date.now() - lastTrackChangeAtRef.current < 2200) return;
+      const q = roomQueueRef.current;
+      const idx = q.findIndex((item) => item.track.id === currentTrackRef.current?.id);
+      const nextIdx = idx === -1 ? 0 : (idx + 1) % q.length;
+      if (q[nextIdx]) {
+        handlePlayTrackInRoom(q[nextIdx].track);
+      }
+    };
+    el.addEventListener("ended", onEndedLeader);
+    return () => el.removeEventListener("ended", onEndedLeader);
+  }, []);
 
   const handlePickTrackFromModal = (tr: Track) => {
     if (replaceIndex !== null) {
@@ -635,6 +900,11 @@ export const ListenTogetherRoomPage: React.FC = () => {
             >
               LIVE · {transport === "supabase" ? "Cloud" : "Local Sync"}
             </span>
+            {syncStatus && (
+              <p className="text-[11px] font-semibold animate-pulse" style={{ color: "var(--accent)" }}>
+                {syncStatus}
+              </p>
+            )}
             <h2 className="font-display text-xl sm:text-2xl font-bold truncate" style={{ color: "var(--text-primary)" }}>
               {currentTrack?.title || (isId ? "Belum ada lagu diputar" : "No track playing")}
             </h2>
@@ -681,7 +951,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={playPrev}
+              onClick={() => handleSkipRoom("prev")}
               aria-label="Sebelumnya"
               className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
               style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
@@ -699,7 +969,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={playNext}
+              onClick={() => handleSkipRoom("next")}
               aria-label="Berikutnya"
               className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
               style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}

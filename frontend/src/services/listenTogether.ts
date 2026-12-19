@@ -50,10 +50,27 @@ export interface RoomRecentMeta {
 }
 
 export type RoomEvent =
-  | { type: "play"; position: number; senderId: string; at: number; startAt?: number }
-  | { type: "pause"; position: number; senderId: string; at: number }
-  | { type: "seek"; position: number; senderId: string; at: number }
-  | { type: "changeTrack"; track: Track; position: number; senderId: string; at: number; startAt?: number }
+  | { type: "play"; position: number; senderId: string; at: number; startAt?: number; syncSeq?: number }
+  | { type: "pause"; position: number; senderId: string; at: number; syncSeq?: number }
+  | { type: "seek"; position: number; senderId: string; at: number; syncSeq?: number }
+  | {
+      type: "changeTrack";
+      track: Track;
+      position: number;
+      senderId: string;
+      at: number;
+      startAt?: number;
+      syncSeq?: number;
+    }
+  | { type: "participantReady"; trackId: string; syncSeq: number; senderId: string }
+  | {
+      type: "startPlayback";
+      trackId: string;
+      syncSeq: number;
+      startAt: number;
+      position: number;
+      senderId: string;
+    }
   | { type: "addQueueItem"; item: RoomQueueItem; senderId: string }
   | { type: "updateQueue"; queue: RoomQueueItem[]; senderId: string; updatedAt?: number }
   | { type: "syncStateRequest"; senderId: string }
@@ -67,6 +84,7 @@ export type RoomEvent =
       updatedAt: number;
       queue: RoomQueueItem[];
       queueUpdatedAt?: number;
+      syncSeq?: number;
     }
   | {
       type: "syncHeartbeat";
@@ -76,6 +94,7 @@ export type RoomEvent =
       currentTime: number;
       updatedAt: number;
       queueCount?: number;
+      syncSeq?: number;
     }
   | { type: "sendMessage"; message: RoomChatMessage }
   | { type: "editMessage"; messageId: string; text: string; senderId: string; editedAt: number }
