@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, Reorder } from "framer-motion";
+import { GripVertical, ListEnd } from "lucide-react";
 import { FORMAT_DURATION } from "../../data/constants";
 import { useMelodra } from "../../store/useMelodraStore";
 import { ArrowDownIcon, ArrowUpIcon, CloseIcon, TrashIcon } from "../common/Icons";
@@ -10,7 +11,16 @@ interface QueueDrawerProps {
 }
 
 export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
-  const { queue, currentTrack, playTrack, moveQueueItem, removeFromQueue, settings } = useMelodra();
+  const {
+    queue,
+    currentTrack,
+    playTrack,
+    moveQueueItem,
+    reorderQueue,
+    addToQueueNext,
+    removeFromQueue,
+    settings,
+  } = useMelodra();
   const isId = settings.language === "id";
 
   useEffect(() => {
@@ -33,7 +43,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
             {isId ? "Antrean Lagu" : "Up Next"}
           </h2>
           <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            {queue.length} {isId ? "lagu dalam antrean" : "tracks in queue"}
+            {queue.length} {isId ? "lagu · seret untuk atur urutan" : "tracks · drag to reorder"}
           </p>
         </div>
         <button
@@ -60,25 +70,30 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
             </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <Reorder.Group
+            axis="y"
+            values={queue}
+            onReorder={reorderQueue}
+            className="flex flex-col gap-2"
+          >
             {queue.map((track, idx) => {
               const isCurrent = currentTrack?.id === track.id;
               return (
-                <motion.li
-                  layout
-                  key={`${track.id}-${idx}`}
-                  transition={{ type: "spring", stiffness: 400, damping: 32 }}
-                  className="flex items-center gap-2.5 p-2 rounded-xl border"
+                <Reorder.Item
+                  key={track.id}
+                  value={track}
+                  className="flex items-center gap-2 p-2 rounded-xl border select-none touch-none"
                   style={{
                     borderColor: isCurrent ? "var(--accent)" : "var(--border)",
                     backgroundColor: isCurrent ? "var(--surface-raised)" : "var(--bg)",
                   }}
                 >
                   <span
-                    className="w-5 text-[11px] tabular-nums text-right shrink-0"
-                    style={{ color: isCurrent ? "var(--accent)" : "var(--text-secondary)" }}
+                    className="w-6 h-8 flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing"
+                    style={{ color: "var(--text-secondary)" }}
+                    aria-label="Seret urutan"
                   >
-                    {String(idx + 1).padStart(2, "0")}
+                    <GripVertical size={15} />
                   </span>
                   <button
                     type="button"
@@ -88,7 +103,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
                     <img
                       src={track.cover}
                       alt={track.album || track.title}
-                      className="w-10 h-10 rounded-lg object-cover shrink-0 border"
+                      className="w-10 h-10 rounded-lg object-cover shrink-0 border pointer-events-none"
                       style={{ borderColor: "var(--border)" }}
                     />
                     <div className="min-w-0 flex-1">
@@ -105,40 +120,52 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
                     </div>
                   </button>
                   <div className="flex items-center gap-0.5 shrink-0">
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        onClick={() => addToQueueNext(track)}
+                        aria-label={isId ? "Putar selanjutnya" : "Play next"}
+                        title={isId ? "Putar selanjutnya" : "Play next"}
+                        className="w-7 h-7 rounded-md flex items-center justify-center cursor-pointer"
+                        style={{ color: "var(--text-secondary)" }}
+                      >
+                        <ListEnd size={13} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => moveQueueItem(idx, idx - 1)}
                       aria-label="Pindah ke atas"
-                      className="w-7 h-7 rounded-md flex items-center justify-center disabled:opacity-25 cursor-pointer"
+                      className="w-6 h-7 rounded-md flex items-center justify-center disabled:opacity-25 cursor-pointer"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      <ArrowUpIcon size={14} />
+                      <ArrowUpIcon size={13} />
                     </button>
                     <button
                       type="button"
                       disabled={idx === queue.length - 1}
                       onClick={() => moveQueueItem(idx, idx + 1)}
                       aria-label="Pindah ke bawah"
-                      className="w-7 h-7 rounded-md flex items-center justify-center disabled:opacity-25 cursor-pointer"
+                      className="w-6 h-7 rounded-md flex items-center justify-center disabled:opacity-25 cursor-pointer"
                       style={{ color: "var(--text-secondary)" }}
                     >
-                      <ArrowDownIcon size={14} />
+                      <ArrowDownIcon size={13} />
                     </button>
                     <button
                       type="button"
                       onClick={() => removeFromQueue(idx)}
                       aria-label="Hapus dari antrean"
-                      className="w-7 h-7 rounded-md flex items-center justify-center cursor-pointer"
+                      className="w-6 h-7 rounded-md flex items-center justify-center cursor-pointer"
                       style={{ color: "var(--text-secondary)" }}
                     >
                       <TrashIcon size={13} />
                     </button>
                   </div>
-                </motion.li>
+                </Reorder.Item>
               );
             })}
-          </ul>
+          </Reorder.Group>
         )}
       </div>
     </>
@@ -158,16 +185,15 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
             className="hidden lg:block fixed inset-0 z-[58] bg-black/45"
           />
 
-          {/* Desktop Right Side Drawer */}
           <motion.aside
             key="queue-desktop-drawer"
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 360, damping: 34 }}
-            className="hidden lg:flex fixed right-0 top-0 h-[100dvh] w-[360px] max-w-[90vw] z-[60] flex-col border-l melodra-glass"
+            className="hidden lg:flex fixed right-0 top-0 h-[100dvh] w-[380px] max-w-[92vw] z-[60] flex-col border-l melodra-glass"
             style={{
-              backgroundColor: "var(--surface)",
+              backgroundColor: "var(--modal-bg, var(--surface))",
               borderColor: "var(--border)",
               boxShadow: "-12px 0 36px rgba(0,0,0,0.32)",
             }}
@@ -178,7 +204,6 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ open, onClose }) => {
             {queueContent}
           </motion.aside>
 
-          {/* Mobile Full-Screen Queue */}
           <motion.div
             key="queue-mobile-fullscreen"
             initial={{ y: "100%" }}

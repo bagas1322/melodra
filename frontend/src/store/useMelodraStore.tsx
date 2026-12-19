@@ -7,6 +7,7 @@ import {
   fetchLyrics,
 } from "../services/api";
 import { audioEngine } from "../services/audioEngine";
+import { webAudioEnhancer } from "../services/audioEnhancer";
 import { prefetchAudioSource, resolveAudioSource } from "../services/audioResolver";
 import { youtubeIframeEngine } from "../services/youtubeIframeEngine";
 import { useAuth } from "../context/AuthContext";
@@ -70,6 +71,7 @@ interface MelodraContextValue {
   addToQueueLast: (track: Track) => void;
   removeFromQueue: (index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
+  reorderQueue: (newQueue: Track[]) => void;
   setSleepTimer: (mode: "off" | "end-of-track" | number) => void;
 
   // Library actions
@@ -826,6 +828,28 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, []);
 
+  const reorderQueue = useCallback((newQueue: Track[]) => {
+    setQueue(newQueue);
+  }, []);
+
+  // Sync Web Audio API clarity enhancer (CD Lossless / Hi-Res Lossless)
+  useEffect(() => {
+    const enabled = settings.audioEnhancementEnabled !== false;
+    if (!enabled) {
+      webAudioEnhancer.setMode("flat");
+      return;
+    }
+    if (settings.streamQuality === "hi_res" || settings.streamQuality === "atmos") {
+      webAudioEnhancer.attach(audioEngine.element);
+      webAudioEnhancer.setMode("hi_res");
+    } else if (settings.streamQuality === "cd") {
+      webAudioEnhancer.attach(audioEngine.element);
+      webAudioEnhancer.setMode("cd");
+    } else {
+      webAudioEnhancer.setMode("flat");
+    }
+  }, [settings.audioEnhancementEnabled, settings.streamQuality]);
+
   const setSleepTimer = useCallback(
     (mode: "off" | "end-of-track" | number) => {
       if (mode === "off") {
@@ -1156,6 +1180,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       addToQueueLast,
       removeFromQueue,
       moveQueueItem,
+      reorderQueue,
       setSleepTimer,
       isLiked,
       toggleLike,
@@ -1208,6 +1233,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savedArtists,
       lyrics,
       moveQueueItem,
+      reorderQueue,
       playNext,
       playPrev,
       playTrack,

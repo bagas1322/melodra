@@ -1,7 +1,7 @@
 import React from "react";
 import { ACCENT_OPTIONS, THEME_OPTIONS } from "../../data/constants";
 import { useMelodra } from "../../store/useMelodraStore";
-import { DesktopPlayerLayout, MaterialStyle, MobileLandscapeLayout, MobilePlayerStyle } from "../../types/music";
+import { AnimatedThemeId, DesktopPlayerLayout, MaterialStyle, MobileLandscapeLayout, MobilePlayerStyle } from "../../types/music";
 import { CheckIcon } from "../../components/common/Icons";
 import { SettingsLayout } from "./SettingsLayout";
 
@@ -59,6 +59,46 @@ export const AppearanceSettingsPage: React.FC = () => {
                 </div>
                 <p className="text-xs mt-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                   {m.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 4 Animated Background Themes */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+          {isId ? "Tema Animasi Background" : "Animated Background Theme"}
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {(
+            [
+              { id: "none", label: isId ? "Standar" : "None", swatch: "linear-gradient(135deg,#232320,#111110)", desc: isId ? "Tanpa animasi" : "Static" },
+              { id: "clean-light", label: "Clean Light", swatch: "linear-gradient(135deg,#F8FAFC,#DCEAF7)", desc: isId ? "Terang lembut" : "Airy light" },
+              { id: "nature-breeze", label: "Nature Breeze", swatch: "linear-gradient(135deg,#E2EFE3,#9BC4A3)", desc: isId ? "Daun jatuh" : "Falling leaves" },
+              { id: "midnight-stars", label: "Midnight Stars", swatch: "linear-gradient(135deg,#070B18,#1E293B)", desc: isId ? "Bintang berkelip" : "Twinkling stars" },
+              { id: "emerald-aurora", label: "Emerald Aurora", swatch: "linear-gradient(135deg,#071612,#10B981)", desc: isId ? "Bokeh aurora" : "Aurora glow" },
+            ] as { id: AnimatedThemeId; label: string; swatch: string; desc: string }[]
+          ).map((th) => {
+            const active = (settings.animatedTheme || "none") === th.id;
+            return (
+              <button
+                key={th.id}
+                type="button"
+                onClick={() => updateSettings({ animatedTheme: th.id })}
+                className="p-2.5 rounded-xl border text-left cursor-pointer transition-colors"
+                style={{
+                  borderColor: active ? "var(--accent)" : "var(--border)",
+                  backgroundColor: active ? "var(--surface-raised)" : "var(--surface)",
+                }}
+              >
+                <div className="h-10 rounded-lg mb-2 border border-white/10" style={{ background: th.swatch }} />
+                <p className="text-xs font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                  {th.label}
+                </p>
+                <p className="text-[10px] truncate" style={{ color: "var(--text-secondary)" }}>
+                  {th.desc}
                 </p>
               </button>
             );
@@ -177,12 +217,15 @@ export const AppearanceSettingsPage: React.FC = () => {
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
           {isId ? "Gaya Detail Lagu (Mobile)" : "Mobile Now Playing Style"}
         </h2>
-        <div className="grid grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {(
             [
+              { id: "radial", label: "Poster Radial" },
               { id: "classic", label: isId ? "Cover Fade" : "Soft Fade" },
+              { id: "flagship", label: "Flagship" },
               { id: "canvas", label: "Visual Canvas" },
               { id: "vinyl", label: "CD / Vinyl" },
+              { id: "ipod", label: "iPod Retro" },
             ] as { id: MobilePlayerStyle; label: string }[]
           ).map((opt) => {
             const active = settings.mobilePlayerStyle === opt.id;

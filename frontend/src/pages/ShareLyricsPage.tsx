@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { SHARE_RATIOS, SOLID_LYRIC_SWATCHES } from "../data/constants";
 import { extractCoverPalette, ExtractedPalette } from "../services/colorExtractor";
 import {
@@ -15,6 +15,7 @@ import { EmptyState } from "../components/common/StateViews";
 
 export const ShareLyricsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { currentTrack, lyrics, settings, showToast } = useMelodra();
   const isId = settings.language === "id";
 
@@ -35,6 +36,16 @@ export const ShareLyricsPage: React.FC = () => {
     () => (lyrics?.lines || []).map((l) => l.text).filter((t) => t.trim().length > 0),
     [lyrics]
   );
+
+  // Auto-select lyric line passed via double-tap/long-press from Now Playing (?line=...).
+  useEffect(() => {
+    const prefill = (searchParams.get("line") || "").trim().toLowerCase();
+    if (!prefill || availableLines.length === 0) return;
+    const matchIdx = availableLines.findIndex((l) => l.trim().toLowerCase() === prefill);
+    if (matchIdx !== -1) {
+      setSelectedIndices([matchIdx]);
+    }
+  }, [availableLines, searchParams]);
 
   const selectedLines = useMemo(
     () =>

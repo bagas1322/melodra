@@ -5,6 +5,7 @@ import { FORMAT_DURATION } from "../../data/constants";
 import { extractCoverPalette } from "../../services/colorExtractor";
 import { useMelodra } from "../../store/useMelodraStore";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon } from "../common/Icons";
+import { AnimatedThemeBackdrop } from "./AnimatedThemeBackdrop";
 import { DesktopSidebar } from "./DesktopSidebar";
 import { FloatingPillNav } from "./FloatingPillNav";
 
@@ -60,6 +61,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       className="min-h-dvh flex relative"
       style={{ backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
     >
+      {/* Optional animated theme background (Clean Light, Nature Breeze, Midnight Stars, Emerald Aurora) */}
+      <AnimatedThemeBackdrop theme={settings.animatedTheme} />
+
       {/* Global ambient light layer so Liquid Glass blur visibly refracts color even without a playing track */}
       {isLiquid && (
         <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">

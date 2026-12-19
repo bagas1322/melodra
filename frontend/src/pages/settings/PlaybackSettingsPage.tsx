@@ -41,6 +41,35 @@ export const PlaybackSettingsPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="mt-3 p-3.5 rounded-xl border flex items-center justify-between gap-3" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold" style={{ color: "var(--text-primary)" }}>
+              {isId ? "Audio Clarity Enhancer (Web Audio EQ)" : "Audio Clarity Enhancer (Web Audio EQ)"}
+            </p>
+            <p className="text-[11px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
+              {isId
+                ? "Aktif otomatis pada CD Lossless / Hi-Res untuk treble lebih jernih & bass lebih dalam."
+                : "Automatically enhances treble clarity & bass depth on CD / Hi-Res tiers."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              updateSettings({
+                audioEnhancementEnabled: settings.audioEnhancementEnabled === false ? true : false,
+              })
+            }
+            className="shrink-0 px-3 min-h-[34px] rounded-full text-xs font-semibold cursor-pointer"
+            style={{
+              backgroundColor: settings.audioEnhancementEnabled !== false ? "var(--accent)" : "var(--bg)",
+              color: settings.audioEnhancementEnabled !== false ? "var(--accent-ink)" : "var(--text-secondary)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            {settings.audioEnhancementEnabled !== false ? "ON" : "OFF"}
+          </button>
+        </div>
+
         <div className="space-y-2">
           {AUDIO_QUALITY_OPTIONS.map((opt) => {
             const active = settings.streamQuality === opt.id;

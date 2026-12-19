@@ -35,23 +35,39 @@ export const WrappedPage: React.FC = () => {
   const [exporting, setExporting] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
   const [storySlide, setStorySlide] = useState(0);
+  const [savedSlides, setSavedSlides] = useState<number[]>([]);
+  const [gatePaused, setGatePaused] = useState(false);
 
-  const STORY_SLIDE_COUNT = 6;
+  const STORY_SLIDE_COUNT = 4;
   const STORY_DURATION_MS = 6500;
 
+  // Download Gate: pause auto-advance if user hasn't saved the current slide's PNG yet.
   useEffect(() => {
-    if (!storyOpen) return;
-    const timer = window.setInterval(() => {
-      setStorySlide((prev) => {
-        if (prev >= STORY_SLIDE_COUNT - 1) {
-          setStoryOpen(false);
-          return 0;
-        }
-        return prev + 1;
-      });
+    if (!storyOpen) {
+      setGatePaused(false);
+      return;
+    }
+    setGatePaused(false);
+    const timer = window.setTimeout(() => {
+      if (!savedSlides.includes(storySlide)) {
+        setGatePaused(true);
+        return;
+      }
+      if (storySlide >= STORY_SLIDE_COUNT - 1) {
+        setStoryOpen(false);
+        setStorySlide(0);
+      } else {
+        setStorySlide((prev) => prev + 1);
+      }
     }, STORY_DURATION_MS);
-    return () => window.clearInterval(timer);
-  }, [storyOpen]);
+    return () => window.clearTimeout(timer);
+  }, [savedSlides, storyOpen, storySlide]);
+
+  const handleSaveCurrentSlide = async () => {
+    await handleSave();
+    setSavedSlides((prev) => (prev.includes(storySlide) ? prev : [...prev, storySlide]));
+    setGatePaused(false);
+  };
 
   const topTracksList = useMemo(() => {
     const map = new Map<string, { id: string; title: string; artist: string; cover: string; plays: number }>();
@@ -493,8 +509,8 @@ export const WrappedPage: React.FC = () => {
           >
             {/* Top progress bars & close */}
             <div className="space-y-3 relative z-10">
-              <div className="grid grid-cols-6 gap-1.5">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div className="grid grid-cols-4 gap-1.5">
+                {[0, 1, 2, 3].map((i) => (
                   <div key={i} className="h-1 rounded-full overflow-hidden bg-white/20">
                     <motion.div
                       key={`${i}-${storySlide}`}
@@ -533,217 +549,196 @@ export const WrappedPage: React.FC = () => {
               <AnimatePresence mode="wait">
                 {storySlide === 0 && (
                   <motion.div
-                    key="slide-intro"
-                    initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                    key="slide-overview"
+                    initial={{ opacity: 0, scale: 0.92, y: 18 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 1.04, y: -16 }}
+                    exit={{ opacity: 0, y: -14 }}
                     transition={{ type: "spring", stiffness: 260, damping: 24 }}
-                    className="space-y-3"
+                    className="space-y-4 w-full"
                   >
                     <p className="text-xs font-bold uppercase tracking-widest" style={{ color: selectedTheme.accent }}>
-                      {profile.name}
+                      01 / Lagu & Artis · {profile.name}
                     </p>
-                    <h2 className="font-display text-6xl font-bold leading-none tracking-tight">
-                      Wrapped
+                    <h2 className="font-display text-4xl font-bold leading-tight">
+                      {stats.topTrack?.title || "-"}
                     </h2>
-                    <p className="text-sm" style={{ color: selectedTheme.muted }}>
-                      {isId ? "Perjalanan musikmu siap diputar." : "Your listening journey recap."}
+                    <p className="text-sm font-semibold" style={{ color: selectedTheme.muted }}>
+                      {stats.topArtist?.name || "-"} · {stats.topGenre}
                     </p>
+                    <div className="grid grid-cols-2 gap-3 pt-2">
+                      <div className="rounded-2xl p-3 border" style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}>
+                        <p className="text-[10px] uppercase tracking-widest" style={{ color: selectedTheme.muted }}>
+                          {isId ? "Total Menit" : "Minutes"}
+                        </p>
+                        <p className="font-display text-3xl font-bold tabular-nums mt-1" style={{ color: selectedTheme.accent }}>
+                          {stats.totalMinutes}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl p-3 border" style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}>
+                        <p className="text-[10px] uppercase tracking-widest" style={{ color: selectedTheme.muted }}>
+                          {isId ? "Total Lagu" : "Total Plays"}
+                        </p>
+                        <p className="font-display text-3xl font-bold tabular-nums mt-1">
+                          {stats.totalPlays}
+                        </p>
+                      </div>
+                    </div>
                   </motion.div>
                 )}
 
                 {storySlide === 1 && (
                   <motion.div
-                    key="slide-stats"
-                    initial={{ opacity: 0, y: 24 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -16 }}
-                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
-                    className="space-y-6"
-                  >
-                    <div>
-                      <p className="text-xs uppercase tracking-widest" style={{ color: selectedTheme.muted }}>
-                        {isId ? "Total Putar" : "Total Plays"}
-                      </p>
-                      <motion.p
-                        initial={{ scale: 0.7 }}
-                        animate={{ scale: 1 }}
-                        transition={{ type: "spring", stiffness: 240, damping: 18 }}
-                        className="font-display text-7xl font-bold tabular-nums mt-1"
-                        style={{ color: selectedTheme.accent }}
-                      >
-                        {stats.totalPlays}
-                      </motion.p>
-                    </div>
-                    <div>
-                      <p className="text-xs uppercase tracking-widest" style={{ color: selectedTheme.muted }}>
-                        {isId ? "Menit Mendengarkan" : "Minutes Listened"}
-                      </p>
-                      <p className="font-display text-5xl font-bold tabular-nums mt-1">
-                        {stats.totalMinutes}
-                      </p>
-                    </div>
-                  </motion.div>
-                )}
-
-                {storySlide === 2 && (
-                  <motion.div
-                    key="slide-top-tracks"
+                    key="slide-top-5-songs"
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -14 }}
                     transition={{ type: "spring", stiffness: 260, damping: 24 }}
-                    className="space-y-4 w-full text-left"
+                    className="space-y-3.5 w-full text-left"
                   >
                     <p className="text-xs font-bold uppercase tracking-widest text-center" style={{ color: selectedTheme.accent }}>
-                      {isId ? "Lagu Paling Sering Didengar" : "Your Top Songs"}
-                    </p>
-                    <div className="space-y-2.5">
-                      {topTracksList.length === 0 ? (
-                        <p className="text-sm text-center" style={{ color: selectedTheme.muted }}>-</p>
-                      ) : (
-                        topTracksList.map((t, idx) => (
-                          <motion.div
-                            key={t.id}
-                            initial={{ opacity: 0, x: -16 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            transition={{ delay: idx * 0.1 }}
-                            className="flex items-center gap-3 p-2 rounded-xl border"
-                            style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}
-                          >
-                            <span className="w-5 text-xs font-bold tabular-nums text-center" style={{ color: selectedTheme.accent }}>
-                              {idx + 1}
-                            </span>
-                            <img src={t.cover} alt={t.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-bold truncate">{t.title}</p>
-                              <p className="text-[11px] truncate" style={{ color: selectedTheme.muted }}>{t.artist}</p>
-                            </div>
-                            <span className="text-[11px] font-bold tabular-nums" style={{ color: selectedTheme.accent }}>
-                              {t.plays}x
-                            </span>
-                          </motion.div>
-                        ))
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-
-                {storySlide === 3 && (
-                  <motion.div
-                    key="slide-artist"
-                    initial={{ opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
-                    className="space-y-4 w-full"
-                  >
-                    <p className="text-xs font-bold uppercase tracking-widest" style={{ color: selectedTheme.accent }}>
-                      {isId ? "Artis Teratas" : "Top Artists"}
-                    </p>
-                    <h3 className="font-display text-4xl font-bold leading-tight">
-                      {stats.topArtist?.name || "-"}
-                    </h3>
-                    <p className="text-sm font-semibold" style={{ color: selectedTheme.muted }}>
-                      {isId ? "Genre Dominan: " : "Top Genre: "} {stats.topGenre}
-                    </p>
-                    <div className="space-y-1.5 pt-2">
-                      {stats.topArtists.slice(0, 4).map((a, i) => (
-                        <div key={a.name + i} className="flex items-center justify-between text-xs px-3 py-2 rounded-lg" style={{ backgroundColor: selectedTheme.surface }}>
-                          <span className="font-semibold truncate">{i + 1}. {a.name}</span>
-                          <span className="tabular-nums font-bold" style={{ color: selectedTheme.accent }}>{a.plays}x</span>
-                        </div>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-
-                {storySlide === 4 && (
-                  <motion.div
-                    key="slide-likes"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -14 }}
-                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
-                    className="space-y-4 w-full text-left"
-                  >
-                    <p className="text-xs font-bold uppercase tracking-widest text-center" style={{ color: selectedTheme.accent }}>
-                      {isId ? "Lagu yang Kamu Sukai" : "Liked Songs"}
-                    </p>
-                    <p className="text-center font-display text-5xl font-bold tabular-nums">
-                      {likes.length}
+                      02 / 5 Lagu Favorit
                     </p>
                     <div className="space-y-2">
-                      {likes.slice(0, 4).map((t, idx) => (
+                      {(topTracksList.length > 0 ? topTracksList : likes.slice(0, 5).map((t) => ({ ...t, plays: 1 }))).map((t, idx) => (
                         <motion.div
                           key={t.id}
-                          initial={{ opacity: 0, x: 16 }}
+                          initial={{ opacity: 0, x: -14 }}
                           animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: idx * 0.1 }}
+                          transition={{ delay: idx * 0.08 }}
                           className="flex items-center gap-3 p-2 rounded-xl border"
                           style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}
                         >
+                          <span className="w-5 text-xs font-bold tabular-nums text-center" style={{ color: selectedTheme.accent }}>
+                            {idx + 1}
+                          </span>
                           <img src={t.cover} alt={t.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-bold truncate">{t.title}</p>
                             <p className="text-[11px] truncate" style={{ color: selectedTheme.muted }}>{t.artist}</p>
                           </div>
+                          <span className="text-[11px] font-bold tabular-nums" style={{ color: selectedTheme.accent }}>
+                            {t.plays}x
+                          </span>
                         </motion.div>
                       ))}
                     </div>
                   </motion.div>
                 )}
 
-                {storySlide === 5 && (
+                {storySlide === 2 && (
                   <motion.div
-                    key="slide-playlists"
+                    key="slide-nota-musik"
+                    initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ type: "spring", stiffness: 250, damping: 24 }}
+                    className="w-full max-w-[300px] mx-auto rounded-lg p-4 text-left font-mono text-[11px] shadow-2xl border border-black/15"
+                    style={{ backgroundColor: "#F7F4EC", color: "#1A1917" }}
+                  >
+                    <div className="text-center border-b border-dashed border-black/30 pb-2 mb-2">
+                      <p className="font-bold text-sm tracking-widest">MELODRA</p>
+                      <p className="text-[10px] opacity-70">NOTA MUSIK · {stats.periodLabel.toUpperCase()}</p>
+                      <p className="text-[9px] opacity-60 mt-0.5">
+                        ORDER #{String(1042 + stats.totalPlays).padStart(4, "0")} · {new Date().toLocaleDateString("id-ID")}
+                      </p>
+                    </div>
+                    <div className="space-y-1.5 border-b border-dashed border-black/30 pb-2 mb-2">
+                      {(topTracksList.length > 0 ? topTracksList : likes.slice(0, 5).map((t) => ({ ...t, plays: 1 }))).map((t, i) => (
+                        <div key={t.id} className="flex items-start justify-between gap-2">
+                          <span className="truncate flex-1">{i + 1}. {t.title}</span>
+                          <span className="shrink-0 tabular-nums font-bold">{t.plays}x</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between font-bold text-xs mb-3">
+                      <span>TOTAL</span>
+                      <span className="tabular-nums">{stats.totalMinutes} MIN</span>
+                    </div>
+                    {/* Decorative thermal barcode */}
+                    <div className="flex items-end justify-center gap-[2px] h-9 opacity-85" aria-hidden="true">
+                      {Array.from({ length: 34 }, (_, i) => (
+                        <span
+                          key={i}
+                          className="bg-black inline-block"
+                          style={{ width: i % 3 === 0 ? 2.5 : 1.2, height: i % 5 === 0 ? "100%" : "82%" }}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-center text-[9px] tracking-[0.22em] mt-1 opacity-65">
+                      {profile.name.toUpperCase().slice(0, 18)}
+                    </p>
+                  </motion.div>
+                )}
+
+                {storySlide === 3 && (
+                  <motion.div
+                    key="slide-top-artists"
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -14 }}
                     transition={{ type: "spring", stiffness: 260, damping: 24 }}
-                    className="space-y-4 w-full text-left"
+                    className="space-y-3.5 w-full text-left"
                   >
                     <p className="text-xs font-bold uppercase tracking-widest text-center" style={{ color: selectedTheme.accent }}>
-                      {isId ? "Playlist Koleksi Kamu" : "Your Playlists"}
-                    </p>
-                    <p className="text-center font-display text-5xl font-bold tabular-nums">
-                      {playlists.length}
+                      04 / Artis Favorit
                     </p>
                     <div className="space-y-2">
-                      {playlists.slice(0, 4).map((pl, idx) => {
-                        const cover = pl.coverDataUrl || pl.coverUrl || pl.tracks[0]?.cover || "";
-                        return (
-                          <motion.div
-                            key={pl.id}
-                            initial={{ opacity: 0, y: 12 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: idx * 0.1 }}
-                            className="flex items-center gap-3 p-2 rounded-xl border"
-                            style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}
-                          >
-                            {cover ? (
-                              <img src={cover} alt={pl.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />
-                            ) : (
-                              <div className="w-10 h-10 rounded-lg shrink-0" style={{ backgroundColor: pl.coverColor || selectedTheme.accent }} />
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-bold truncate">{pl.name}</p>
-                              <p className="text-[11px] truncate" style={{ color: selectedTheme.muted }}>
-                                {pl.tracks.length} {isId ? "lagu" : "tracks"}
-                              </p>
-                            </div>
-                          </motion.div>
-                        );
-                      })}
+                      {stats.topArtists.slice(0, 5).map((a, idx) => (
+                        <motion.div
+                          key={a.name + idx}
+                          initial={{ opacity: 0, x: 14 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: idx * 0.08 }}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border"
+                          style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="text-xs font-bold tabular-nums w-4" style={{ color: selectedTheme.accent }}>
+                              {idx + 1}
+                            </span>
+                            <span className="text-sm font-bold truncate">{a.name}</span>
+                          </div>
+                          <span className="text-xs font-bold tabular-nums" style={{ color: selectedTheme.accent }}>
+                            {a.plays}x
+                          </span>
+                        </motion.div>
+                      ))}
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
 
-            <p className="text-center text-[11px]" style={{ color: selectedTheme.muted }}>
-              {isId ? "Ketuk layar untuk lanjut" : "Tap anywhere to continue"}
-            </p>
+            <div className="space-y-2.5 max-w-sm mx-auto w-full relative z-10">
+              {gatePaused && (
+                <p className="text-center text-[11px] font-semibold" style={{ color: selectedTheme.accent }}>
+                  {isId ? "Simpan PNG dulu atau ketuk Lanjut" : "Save PNG first or tap Next"}
+                </p>
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleSaveCurrentSlide()}
+                  disabled={exporting}
+                  className="flex-1 min-h-[42px] px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: selectedTheme.accent, color: accentInk }}
+                >
+                  <DownloadIcon size={15} />
+                  <span>{savedSlides.includes(storySlide) ? (isId ? "PNG Tersimpan" : "Saved") : isId ? "Simpan PNG" : "Save PNG"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (storySlide >= STORY_SLIDE_COUNT - 1) setStoryOpen(false);
+                    else setStorySlide((s) => s + 1);
+                  }}
+                  className="px-4 min-h-[42px] rounded-full border text-xs font-semibold cursor-pointer"
+                  style={{ borderColor: selectedTheme.border, backgroundColor: selectedTheme.surface, color: selectedTheme.text }}
+                >
+                  {storySlide >= STORY_SLIDE_COUNT - 1 ? (isId ? "Selesai" : "Done") : isId ? "Lanjut" : "Next"}
+                </button>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

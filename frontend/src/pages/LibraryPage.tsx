@@ -1,7 +1,13 @@
 import React, { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Disc3, Heart, ListMusic, Pin, Plus, Share2, Trash2, User } from "lucide-react";
+import { Disc3, Download, Heart, ListMusic, Pin, Plus, Share2, Trash2, Upload, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import {
+  exportPlaylistAsCsv,
+  exportPlaylistAsJson,
+  parsePlaylistImportText,
+  resolveImportedTracks,
+} from "../services/playlistIO";
 import { useMelodra } from "../store/useMelodraStore";
 import { Playlist } from "../types/music";
 import { ModalSheet } from "../components/common/ModalSheet";
@@ -16,6 +22,7 @@ export const LibraryPage: React.FC = () => {
     savedArtists: explicitArtists,
     playlists,
     createPlaylist,
+    addTrackToPlaylist,
     togglePinPlaylist,
     deletePlaylist,
     showToast,
@@ -25,6 +32,11 @@ export const LibraryPage: React.FC = () => {
 
   const [tab, setTab] = useState<FilterTab>("all");
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importName, setImportName] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState("");
   const [menuPlaylist, setMenuPlaylist] = useState<Playlist | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -115,6 +127,52 @@ export const LibraryPage: React.FC = () => {
     return Array.from(map.values());
   }, [explicitAlbums, explicitTracks]);
 
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!importName.trim()) {
+      setImportName(file.name.replace(/\.(csv|json|txt)$/i, ""));
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setImportText(reader.result);
+    };
+    reader.readAsText(file);
+  };
+
+  const handleRunImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importText.trim() || importing) return;
+    setImporting(true);
+    setImportProgress(isId ? "Membaca daftar lagu..." : "Parsing tracks...");
+    try {
+      const parsed = parsePlaylistImportText(importText, importName.trim() || "Imported Playlist");
+      const matched = await resolveImportedTracks(parsed, 25, (done, total) => {
+        setImportProgress(
+          isId ? `Mencocokkan lagu ${done}/${total}...` : `Matching tracks ${done}/${total}...`
+        );
+      });
+      if (matched.length === 0) {
+        showToast(isId ? "Tidak ada lagu yang cocok ditemukan" : "No matching tracks found");
+        return;
+      }
+      const created = createPlaylist(parsed.name, parsed.description);
+      matched.forEach((tr) => addTrackToPlaylist(created.id, tr));
+      setImportText("");
+      setImportName("");
+      setImportOpen(false);
+      showToast(
+        isId
+          ? `${matched.length} lagu berhasil diimpor`
+          : `Imported ${matched.length} tracks`
+      );
+      navigate(`/playlist/${created.id}`);
+    } finally {
+      setImporting(false);
+      setImportProgress("");
+    }
+  };
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -145,20 +203,33 @@ export const LibraryPage: React.FC = () => {
       transition={{ duration: 0.2 }}
       className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 space-y-6"
     >
-      <header className="flex items-center justify-between gap-3">
+      <header className="flex items-center justify-between gap-2">
         <h1 className="font-display text-3xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
           {isId ? "Pustaka" : "Library"}
         </h1>
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.96 }}
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 min-h-[42px] rounded-full text-xs sm:text-sm font-semibold cursor-pointer shrink-0"
-          style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-        >
-          <Plus size={16} strokeWidth={2.2} />
-          <span>{isId ? "Playlist Baru" : "New Playlist"}</span>
-        </motion.button>
+        <div className="flex items-center gap-2 shrink-0">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => setImportOpen(true)}
+            aria-label={isId ? "Import playlist" : "Import playlist"}
+            className="inline-flex items-center gap-1.5 px-3 min-h-[42px] rounded-full border text-xs font-semibold cursor-pointer"
+            style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+          >
+            <Upload size={15} />
+            <span className="hidden sm:inline">Import</span>
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 min-h-[42px] rounded-full text-xs sm:text-sm font-semibold cursor-pointer shrink-0"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+          >
+            <Plus size={16} strokeWidth={2.2} />
+            <span>{isId ? "Playlist Baru" : "New Playlist"}</span>
+          </motion.button>
+        </div>
       </header>
 
       {/* Filter pills */}
@@ -382,6 +453,32 @@ export const LibraryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                exportPlaylistAsJson(menuPlaylist);
+                setMenuPlaylist(null);
+                showToast(isId ? "Export JSON berhasil" : "Exported JSON");
+              }}
+              className="w-full min-h-[44px] px-4 rounded-xl border flex items-center gap-3 text-sm font-medium cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+            >
+              <Download size={17} />
+              <span>Export JSON</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                exportPlaylistAsCsv(menuPlaylist);
+                setMenuPlaylist(null);
+                showToast(isId ? "Export CSV berhasil" : "Exported CSV");
+              }}
+              className="w-full min-h-[44px] px-4 rounded-xl border flex items-center gap-3 text-sm font-medium cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+            >
+              <Download size={17} />
+              <span>Export CSV (Spotify)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 deletePlaylist(menuPlaylist.id);
                 setMenuPlaylist(null);
               }}
@@ -393,6 +490,65 @@ export const LibraryPage: React.FC = () => {
             </button>
           </div>
         )}
+      </ModalSheet>
+
+      {/* Import Playlist (Spotify CSV / JSON / Plain text) */}
+      <ModalSheet
+        open={importOpen}
+        onClose={() => !importing && setImportOpen(false)}
+        title={isId ? "Import Playlist" : "Import Playlist"}
+      >
+        <form onSubmit={(e) => void handleRunImport(e)} className="space-y-3.5">
+          <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+            {isId
+              ? "Upload file .csv dari Spotify (Exportify / TuneMyMusic), .json Melodra, atau tempel daftar lagu (Judul - Artis per baris)."
+              : "Upload a Spotify Exportify .csv, Melodra .json, or paste one 'Title - Artist' per line."}
+          </p>
+          <label
+            className="w-full min-h-[42px] px-3 rounded-xl border flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer"
+            style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+          >
+            <Upload size={14} />
+            <span>{isId ? "Pilih File (.csv / .json / .txt)" : "Choose File (.csv / .json / .txt)"}</span>
+            <input type="file" accept=".csv,.json,.txt" onChange={handleImportFile} className="hidden" />
+          </label>
+          <input
+            type="text"
+            value={importName}
+            onChange={(e) => setImportName(e.target.value)}
+            placeholder={isId ? "Nama playlist (opsional)" : "Playlist name (optional)"}
+            className="w-full px-3 min-h-[44px] rounded-xl border text-sm focus:border-[var(--accent)] focus:outline-none"
+            style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          <textarea
+            rows={5}
+            required
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder={"Seberapa Pantas - Sheila On 7\nStuck - LANY"}
+            className="w-full p-3 rounded-xl border text-xs font-mono focus:border-[var(--accent)] focus:outline-none"
+            style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--text-primary)" }}
+          />
+          {importProgress && (
+            <p className="text-xs font-semibold text-center" style={{ color: "var(--accent)" }}>
+              {importProgress}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={importing}
+            className="w-full min-h-[46px] rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-60"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+          >
+            {importing
+              ? isId
+                ? "Mengimpor..."
+                : "Importing..."
+              : isId
+                ? "Import & Cocokkan Lagu"
+                : "Import & Match Tracks"}
+          </button>
+        </form>
       </ModalSheet>
 
       <ModalSheet

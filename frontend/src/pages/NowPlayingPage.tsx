@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Columns2, Disc3, Square } from "lucide-react";
+import { Columns2, Disc3, Shirt, Square } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { FORMAT_DURATION } from "../data/constants";
 import { fetchVideoStream } from "../services/api";
@@ -20,6 +20,8 @@ import {
 } from "../components/common/Icons";
 import { EmptyState, LoadingState } from "../components/common/StateViews";
 import { QueueDrawer } from "../components/player/QueueDrawer";
+import { RadialPosterView } from "../components/player/RadialPosterView";
+import { StyleCarouselPicker } from "../components/player/StyleCarouselPicker";
 import { TrackMenu } from "../components/player/TrackMenu";
 import { VinylCD } from "../components/player/VinylCD";
 
@@ -54,6 +56,8 @@ export const NowPlayingPage: React.FC = () => {
   const isId = settings.language === "id";
   const [mediaMode, setMediaMode] = useState<MediaMode>(settings.defaultMediaView);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [stylePickerOpen, setStylePickerOpen] = useState(false);
+  const lyricPressTimerRef = useRef<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoLoading, setVideoLoading] = useState(false);
@@ -233,6 +237,30 @@ export const NowPlayingPage: React.FC = () => {
               ref={isActive ? activeLyricRef : null}
               type="button"
               onClick={() => lyrics.synced && seek(line.time)}
+              onDoubleClick={() => {
+                if (line.text?.trim()) {
+                  navigate(`/share-lyrics?line=${encodeURIComponent(line.text.trim())}`);
+                }
+              }}
+              onTouchStart={() => {
+                if (!line.text?.trim()) return;
+                if (lyricPressTimerRef.current) window.clearTimeout(lyricPressTimerRef.current);
+                lyricPressTimerRef.current = window.setTimeout(() => {
+                  navigate(`/share-lyrics?line=${encodeURIComponent(line.text.trim())}`);
+                }, 520);
+              }}
+              onTouchEnd={() => {
+                if (lyricPressTimerRef.current) {
+                  window.clearTimeout(lyricPressTimerRef.current);
+                  lyricPressTimerRef.current = null;
+                }
+              }}
+              onTouchMove={() => {
+                if (lyricPressTimerRef.current) {
+                  window.clearTimeout(lyricPressTimerRef.current);
+                  lyricPressTimerRef.current = null;
+                }
+              }}
               animate={{
                 scale: isActive && isPlaying ? [1.04, 1.07, 1.04] : scaleVal,
                 opacity: opacityVal,
@@ -792,12 +820,57 @@ export const NowPlayingPage: React.FC = () => {
             {isId ? "Sedang Diputar" : "Now Playing"}
           </span>
 
-          <div className="w-11" aria-hidden="true" />
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.9 }}
+            onClick={() => setStylePickerOpen(true)}
+            aria-label={isId ? "Pilih gaya player" : "Choose player style"}
+            className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+            style={{
+              borderColor:
+                mediaMode === "cover" && mobileStyle === "classic"
+                  ? "rgba(255,255,255,0.22)"
+                  : "var(--border)",
+              backgroundColor:
+                mediaMode === "cover" && mobileStyle === "classic"
+                  ? "rgba(0,0,0,0.45)"
+                  : "var(--surface)",
+              color:
+                mediaMode === "cover" && mobileStyle === "classic" ? "#F2EFE9" : mobilePrimary,
+            }}
+          >
+            <Shirt size={18} />
+          </motion.button>
         </header>
 
         {/* Middle zone: strict flex clipping */}
         <main className="flex-1 min-h-0 w-full relative overflow-hidden z-10">
           <AnimatePresence mode="wait" initial={false}>
+            {mediaMode === "cover" && mobileStyle === "radial" && (
+              <motion.div
+                key="mob-radial"
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                className="w-full h-full flex flex-col px-2 py-1"
+              >
+                <RadialPosterView
+                  track={currentTrack}
+                  isPlaying={isPlaying}
+                  isLiked={liked}
+                  activeLyric={
+                    lyrics?.lines?.[activeLyricIndex]?.text || currentTrack.title
+                  }
+                  onTogglePlay={togglePlay}
+                  onPrev={playPrev}
+                  onNext={playNext}
+                  onToggleLike={() => toggleLike(currentTrack)}
+                  onDoubleTapLyric={(txt) =>
+                    navigate(`/share-lyrics?line=${encodeURIComponent(txt)}`)
+                  }
+                />
+              </motion.div>
+            )}
             {mediaMode === "cover" && mobileStyle === "vinyl" && (
               <motion.div
                 key="mob-vinyl"
@@ -1041,6 +1114,13 @@ export const NowPlayingPage: React.FC = () => {
       </motion.div>
 
       <QueueDrawer open={queueOpen} onClose={() => setQueueOpen(false)} />
+      <StyleCarouselPicker
+        open={stylePickerOpen}
+        onClose={() => setStylePickerOpen(false)}
+        value={mobileStyle}
+        onSelect={(nextStyle) => updateSettings({ mobilePlayerStyle: nextStyle })}
+        isId={isId}
+      />
     </>
   );
 };

@@ -480,3 +480,89 @@ input[type="range"].melodra-range::-moz-range-thumb {
     padding-bottom: 6rem;
   }
 }
+
+/* Lightweight GPU-accelerated animated theme backgrounds */
+@keyframes leaf-drift {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.6;
+  }
+  85% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate3d(60px, 110vh, 0) rotate(320deg);
+    opacity: 0;
+  }
+}
+
+.melodra-leaf {
+  animation: leaf-drift 13s linear infinite;
+  border-radius: 100% 0 100% 0;
+}
+
+@keyframes star-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+.melodra-star {
+  animation: star-twinkle 3.8s ease-in-out infinite;
+}
+
+@keyframes shooting-star {
+  0%,
+  72% {
+    transform: translate3d(-10vw, 12vh, 0) rotate(-25deg);
+    opacity: 0;
+  }
+  76% {
+    opacity: 0.9;
+  }
+  86%,
+  100% {
+    transform: translate3d(110vw, 48vh, 0) rotate(-25deg);
+    opacity: 0;
+  }
+}
+
+.melodra-shooting-star {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 90px;
+  height: 1.5px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.9));
+  animation: shooting-star 9s ease-in-out infinite;
+}
+
+@keyframes aurora-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(28px, -22px, 0) scale(1.1);
+  }
+}
+
+.melodra-aurora {
+  animation: aurora-float 11s ease-in-out infinite;
+}
+
+/* Smooth landscape adaptation on short phone screens */
+@media (orientation: landscape) and (max-height: 520px) {
+  .pb-mobile-nav {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
