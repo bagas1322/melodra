@@ -29,6 +29,7 @@ interface MelodraContextValue {
   queue: Track[];
   isPlaying: boolean;
   isLoadingStream: boolean;
+  activeEngine: "audio" | "iframe";
   streamError: string | null;
   currentTime: number;
   duration: number;
@@ -120,6 +121,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [queue, setQueue] = useState<Track[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoadingStream, setIsLoadingStream] = useState(false);
+  const [activeEngine, setActiveEngine] = useState<"audio" | "iframe">("audio");
   const [streamError, setStreamError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -187,6 +189,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       audioEngine.pause();
       youtubeIframeEngine.stop();
       activePlaybackSourceRef.current = "audio";
+      setActiveEngine("audio");
       setCurrentTrack(track);
       setStreamError(null);
       setIsLoadingStream(true);
@@ -221,6 +224,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const startIframeFallback = async (videoId: string, fallbackDuration?: number) => {
         audioEngine.pause();
         activePlaybackSourceRef.current = "iframe";
+        setActiveEngine("iframe");
         await youtubeIframeEngine.load(videoId, true);
         if (playRequestIdRef.current !== reqId) {
           youtubeIframeEngine.stop();
@@ -242,6 +246,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
             if (!meta.isPreview) {
               youtubeIframeEngine.stop();
               activePlaybackSourceRef.current = "audio";
+      setActiveEngine("audio");
               await audioEngine.load(streamUrl, true, settings.crossfadeSeconds);
               if (playRequestIdRef.current !== reqId) return;
               markPlaying(meta.duration);
@@ -260,6 +265,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
           try {
             youtubeIframeEngine.stop();
             activePlaybackSourceRef.current = "audio";
+      setActiveEngine("audio");
             await audioEngine.load(resolved.streamUrl, true, settings.crossfadeSeconds);
             if (playRequestIdRef.current !== reqId) return;
             markPlaying(resolved.duration);
@@ -285,6 +291,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
             if (!meta.isPreview) {
               youtubeIframeEngine.stop();
               activePlaybackSourceRef.current = "audio";
+      setActiveEngine("audio");
               await audioEngine.load(streamUrl, true, settings.crossfadeSeconds);
               if (playRequestIdRef.current !== reqId) return;
               markPlaying(meta.duration);
@@ -930,6 +937,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       queue,
       isPlaying,
       isLoadingStream,
+      activeEngine,
       streamError,
       currentTime,
       duration,

@@ -11,7 +11,8 @@ class AudioEngine {
     this.audio.preload = "auto";
     this.audio.setAttribute("playsinline", "true");
     this.audio.setAttribute("webkit-playsinline", "true");
-    this.audio.style.display = "none";
+    this.audio.setAttribute("aria-hidden", "true");
+    this.audio.className = "fixed w-0 h-0 opacity-0 pointer-events-none -bottom-10 -left-10";
     if (typeof document !== "undefined" && document.body) {
       document.body.appendChild(this.audio);
     }
