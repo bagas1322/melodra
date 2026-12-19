@@ -446,7 +446,12 @@ export const NowPlayingPage: React.FC = () => {
       onClick={togglePlay}
       aria-label={isPlaying ? "Jeda lagu" : "Putar lagu"}
       className={`relative ${sizeClass} rounded-full flex items-center justify-center cursor-pointer`}
-      style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+      style={{
+        backgroundColor: "var(--accent)",
+        color: "var(--accent-ink)",
+        boxShadow:
+          "inset 0 1.5px 1px rgba(255,255,255,0.28), 0 10px 26px -4px rgba(0,0,0,0.22), 0 3px 8px rgba(0,0,0,0.12)",
+      }}
     >
       {isLoadingStream && (
         <span
@@ -593,9 +598,9 @@ export const NowPlayingPage: React.FC = () => {
               type="button"
               onClick={() => navigate(-1)}
               aria-label="Kembali"
-              className="liquid-glass-interactive w-10 h-10 rounded-full border border-white/30 bg-white/14 flex items-center justify-center cursor-pointer text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
+              className="liquid-glass-pill-dark liquid-glass-interactive w-10 h-10 rounded-full flex items-center justify-center cursor-pointer text-white"
             >
-              <ChevronDownIcon size={18} />
+              <span className="relative z-10"><ChevronDownIcon size={18} /></span>
             </button>
             <span className="text-xs font-semibold uppercase tracking-widest text-white/80">
               {isId ? "Sedang Diputar" : "Now Playing"}
@@ -603,11 +608,8 @@ export const NowPlayingPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Desktop-only layout switcher */}
-            <div
-              className="inline-flex p-1 rounded-full border"
-              style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
-            >
+            {/* Desktop-only layout switcher (true translucent optical glass over cover backdrop) */}
+            <div className="liquid-glass-pill-dark inline-flex p-1 rounded-full">
               {desktopLayoutOptions.map(({ id, label, Icon }) => {
                 const active = desktopLayout === id;
                 return (
@@ -615,15 +617,14 @@ export const NowPlayingPage: React.FC = () => {
                     key={id}
                     type="button"
                     onClick={() => updateSettings({ desktopPlayerLayout: id })}
-                    className="relative inline-flex items-center gap-1.5 px-3 min-h-[32px] rounded-full text-xs font-medium cursor-pointer"
-                    style={{ color: active ? "var(--bg)" : "var(--text-secondary)" }}
+                    className="relative z-10 inline-flex items-center gap-1.5 px-3 min-h-[32px] rounded-full text-xs font-medium cursor-pointer"
+                    style={{ color: active ? "#111110" : "rgba(255,255,255,0.88)" }}
                   >
                     {active && (
                       <motion.span
                         layoutId="desktop-layout-switcher"
-                        transition={{ type: "spring", stiffness: 440, damping: 32 }}
-                        className="absolute inset-0 rounded-full"
-                        style={{ backgroundColor: "var(--text-primary)" }}
+                        transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.8 }}
+                        className="absolute inset-0 rounded-full bg-white/90 shadow-[inset_0_1px_1px_rgba(255,255,255,1),0_4px_12px_rgba(0,0,0,0.2)]"
                       />
                     )}
                     <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -638,20 +639,18 @@ export const NowPlayingPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate("/share-lyrics")}
-              className="px-3.5 min-h-[38px] rounded-full border text-xs font-semibold cursor-pointer"
-              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              className="liquid-glass-pill-dark liquid-glass-interactive px-3.5 min-h-[38px] rounded-full text-xs font-semibold cursor-pointer text-white"
             >
-              {isId ? "Bagikan Lirik" : "Share Lyrics"}
+              <span className="relative z-10">{isId ? "Bagikan Lirik" : "Share Lyrics"}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setQueueOpen(true)}
-              className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
-              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              className="liquid-glass-pill-dark liquid-glass-interactive w-10 h-10 rounded-full flex items-center justify-center cursor-pointer text-white"
               aria-label={isId ? "Buka antrean" : "Open queue"}
             >
-              <QueueIcon size={17} />
+              <span className="relative z-10"><QueueIcon size={17} /></span>
             </button>
           </div>
         </header>
@@ -1368,19 +1367,15 @@ export const NowPlayingPage: React.FC = () => {
                     </motion.button>
                     <motion.button
                       type="button"
-                      whileTap={{ scale: 0.88 }}
+                      whileTap={{ scale: 0.92 }}
                       onClick={(e) => {
                         setMenuAnchorEl(e.currentTarget);
                         setMenuOpen((o) => !o);
                       }}
-                      className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
-                      style={{
-                        borderColor: isCoverModeMobile ? "rgba(255,255,255,0.2)" : "var(--border)",
-                        backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
-                        color: mobilePrimary,
-                      }}
+                      className="liquid-glass-pill w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
+                      style={{ color: mobilePrimary }}
                     >
-                      <MoreIcon size={20} />
+                      <span className="relative z-10"><MoreIcon size={20} /></span>
                     </motion.button>
                     <TrackMenu
                       open={menuOpen}
@@ -1398,26 +1393,16 @@ export const NowPlayingPage: React.FC = () => {
             <div className="flex items-center justify-between gap-2 pt-1.5">
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.95 }}
+                whileTap={{ scale: 0.92 }}
                 onClick={() => navigate("/share-lyrics")}
-                className="liquid-glass-interactive px-3 min-h-[38px] rounded-full border text-[11px] font-semibold cursor-pointer shrink-0"
-                style={{
-                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.28)" : "var(--border)",
-                  backgroundColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.72)",
-                  color: mobilePrimary,
-                }}
+                className="liquid-glass-pill px-3.5 min-h-[38px] rounded-full text-[11px] font-semibold cursor-pointer shrink-0"
+                style={{ color: mobilePrimary }}
               >
-                {isId ? "Lirik" : "Share"}
+                <span className="relative z-10">{isId ? "Lirik" : "Share"}</span>
               </motion.button>
 
               <div
-                className="inline-flex p-1 rounded-full border shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_20px_rgba(15,23,42,0.08)]"
-                style={{
-                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.85)",
-                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.42)" : "rgba(255,255,255,0.62)",
-                  backdropFilter: "blur(26px) saturate(190%)",
-                  WebkitBackdropFilter: "blur(26px) saturate(190%)",
-                }}
+                className="liquid-glass-pill inline-flex p-1 rounded-full"
                 role="tablist"
               >
                 {(
@@ -1435,17 +1420,14 @@ export const NowPlayingPage: React.FC = () => {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setMediaMode(mode.id)}
-                      className="liquid-glass-interactive relative px-3.5 min-h-[32px] rounded-full text-xs font-semibold cursor-pointer"
-                      style={{
-                        color: active ? (isCoverModeMobile ? "#111110" : "var(--bg)") : mobileSecondary,
-                      }}
+                      className="relative z-10 px-3.5 min-h-[32px] rounded-full text-xs font-semibold cursor-pointer"
+                      style={{ color: active ? "#FFFFFF" : "rgba(23,24,26,0.7)" }}
                     >
                       {active && (
                         <motion.span
                           layoutId="now-playing-mobile-mode"
                           transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.8 }}
-                          className="absolute inset-0 rounded-full shadow-[inset_0_1.5px_2px_rgba(255,255,255,0.7),0_3px_10px_rgba(0,0,0,0.12)]"
-                          style={{ backgroundColor: isCoverModeMobile ? "#F2EFE9" : "var(--text-primary)" }}
+                          className="absolute inset-0 rounded-full bg-neutral-900/90 shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.28),0_4px_12px_rgba(0,0,0,0.18)]"
                         />
                       )}
                       <span className="relative z-10">{mode.label}</span>
@@ -1456,17 +1438,13 @@ export const NowPlayingPage: React.FC = () => {
 
               <motion.button
                 type="button"
-                whileTap={{ scale: 0.95 }}
+                whileTap={{ scale: 0.92 }}
                 onClick={() => setQueueOpen(true)}
                 aria-label={isId ? "Buka antrean" : "Open queue"}
-                className="liquid-glass-interactive w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
-                style={{
-                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "var(--border)",
-                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
-                  color: mobilePrimary,
-                }}
+                className="liquid-glass-pill w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                style={{ color: mobilePrimary }}
               >
-                <QueueIcon size={17} />
+                <span className="relative z-10"><QueueIcon size={17} /></span>
               </motion.button>
             </div>
           </div>

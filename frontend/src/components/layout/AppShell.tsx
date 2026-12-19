@@ -107,14 +107,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 18 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className={`hidden lg:flex fixed bottom-4 right-4 z-30 h-20 rounded-2xl border px-5 items-center gap-6 melodra-glass liquid-surface transition-[left] duration-300 ${
+          className={`hidden lg:flex fixed bottom-4 right-4 z-30 h-20 rounded-2xl px-5 items-center gap-6 liquid-glass-surface transition-[left] duration-300 ${
             sidebarCollapsed ? "left-[100px]" : "left-[282px]"
           }`}
           style={{
-            backgroundColor: "var(--glass-bg, var(--surface))",
-            borderColor: "var(--border)",
-            backdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
-            WebkitBackdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
             willChange: "transform, opacity",
           }}
         >

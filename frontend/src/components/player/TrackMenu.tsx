@@ -191,7 +191,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track, anch
             transition={{ type: "spring", stiffness: 420, damping: 28 }}
             role="menu"
             aria-label={isId ? "Menu lagu" : "Track options"}
-            className={`fixed z-[100] w-[262px] max-h-[70dvh] overflow-y-auto no-scrollbar rounded-[22px] p-1.5 ${
+            className={`fixed z-[100] w-[262px] max-h-[70dvh] overflow-y-auto no-scrollbar rounded-[22px] p-1.5 liquid-glass-surface ${
               popoverPos ? "" : "left-1/2 -translate-x-1/2 bottom-24"
             }`}
             style={{
@@ -203,11 +203,6 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track, anch
                     transformOrigin: popoverPos.transformOrigin,
                   }
                 : { transformOrigin: "bottom center" }),
-              backgroundColor: surfaceBg,
-              backdropFilter: "blur(32px) saturate(180%)",
-              WebkitBackdropFilter: "blur(32px) saturate(180%)",
-              border: `1px solid ${borderCol}`,
-              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.24)",
               color: inkPrimary,
             }}
           >
