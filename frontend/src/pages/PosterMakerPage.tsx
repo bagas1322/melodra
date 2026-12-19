@@ -207,7 +207,7 @@ export const PosterMakerPage: React.FC = () => {
       const optimized = await downscaleImageForCutout(sourcePhoto, 720);
       if (controller.signal.aborted) return;
       setCutoutProgress((p) => Math.max(p, 28));
-      const cutout = await removeImageBackground(optimized, controller.signal, 20000);
+      const cutout = await removeImageBackground(optimized, controller.signal, 45000);
       if (controller.signal.aborted) return;
       setCutoutProgress(100);
       setFgPhoto(cutout);

@@ -181,7 +181,7 @@ export async function clearBackendCache(): Promise<number> {
 export async function removeImageBackground(
   imageDataUrl: string,
   signal?: AbortSignal,
-  timeoutMs = 20000
+  timeoutMs = 45000
 ): Promise<string> {
   const controller = new AbortController();
   const onAbort = () => controller.abort();
@@ -213,7 +213,7 @@ export async function removeImageBackground(
       if (signal?.aborted) {
         throw new Error("Dibatalkan oleh pengguna.");
       }
-      throw new Error("Waktu pemrosesan habis (20 detik).");
+      throw new Error(`Waktu pemrosesan habis (${Math.round(timeoutMs / 1000)} detik).`);
     }
     throw err;
   } finally {

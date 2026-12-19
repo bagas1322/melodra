@@ -8,7 +8,7 @@ import httpx
 from pydantic import BaseModel
 
 from auth import router as auth_router
-from services.bg_remove import remove_background_sync
+from services.bg_remove import remove_background_sync, warmup_bg_model
 from services.audio import (
     clear_audio_cache,
     get_audio_diagnostics,
@@ -44,6 +44,7 @@ def _get_proxy_client() -> httpx.AsyncClient:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    asyncio.get_running_loop().run_in_executor(None, warmup_bg_model)
     yield
     global _proxy_client
     if _proxy_client is not None and not _proxy_client.is_closed:

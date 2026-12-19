@@ -32,8 +32,17 @@ def _get_session() -> Any:
         if _rembg_session is None:
             from rembg import new_session
 
-            _rembg_session = new_session("u2net")
+            # u2netp (~4.7 MB) runs ~10x faster on CPU than full u2net (~176 MB).
+            _rembg_session = new_session("u2netp")
     return _rembg_session
+
+
+def warmup_bg_model() -> None:
+    try:
+        _get_session()
+        logger.info("rembg u2netp session warmed up")
+    except Exception as exc:
+        logger.warning("rembg warmup skipped: %s", exc)
 
 
 def remove_background_sync(image_data: str, max_side: int = 720) -> str:
