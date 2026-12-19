@@ -86,14 +86,14 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
                 **base_opts,
                 "cookiefile": cookies_file,
                 "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
-                "format": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best",
+                "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best[ext=mp4][height<=360]/worst[ext=mp4]/best",
             }
         )
     profiles.append(
         {
             **base_opts,
             "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
-            "format": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best",
+            "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best[ext=mp4][height<=360]/worst[ext=mp4]/best",
         }
     )
     if not cookies_file:

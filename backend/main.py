@@ -169,7 +169,7 @@ async def audio_by_key(request: Request, cache_key: str):
     if not entry or not entry.get("url"):
         raise HTTPException(status_code=404, detail="Cached audio stream not found or expired.")
     try:
-        return await audio_proxy(request=request, url=entry["url"])
+        return await audio_proxy(request=request, url=entry["url"], force_audio_mime=True)
     except HTTPException as exc:
         if exc.status_code in (403, 404, 410, 502) and entry.get("trackTitle"):
             fresh = await resolve_audio_stream(
@@ -179,7 +179,7 @@ async def audio_by_key(request: Request, cache_key: str):
                 fresh=True,
             )
             if fresh and fresh.get("url"):
-                return await audio_proxy(request=request, url=fresh["url"])
+                return await audio_proxy(request=request, url=fresh["url"], force_audio_mime=True)
         raise
 
 
@@ -187,6 +187,7 @@ async def audio_by_key(request: Request, cache_key: str):
 async def audio_proxy(
     request: Request,
     url: str = Query(..., min_length=10),
+    force_audio_mime: bool = False,
 ):
     if not (url.startswith("https://") or url.startswith("http://")):
         raise HTTPException(status_code=400, detail="Invalid stream URL.")
@@ -230,6 +231,8 @@ async def audio_proxy(
     if "octet-stream" in upstream_ct or not normalized_ct:
         normalized_ct = "audio/webm" if "webm" in url else "audio/mp4"
     elif "x-m4p" in upstream_ct or "x-m4a" in upstream_ct or "m4a" in upstream_ct:
+        normalized_ct = "audio/mp4"
+    elif force_audio_mime and "video/mp4" in upstream_ct:
         normalized_ct = "audio/mp4"
 
     response_headers: dict[str, str] = {
