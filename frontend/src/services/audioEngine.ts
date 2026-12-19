@@ -18,6 +18,11 @@ class AudioEngine {
     return this.audio;
   }
 
+  canPlayWebmOpus(): boolean {
+    const res = this.audio.canPlayType('audio/webm; codecs="opus"');
+    return res === "probably" || res === "maybe";
+  }
+
   preloadNext(url: string): void {
     if (!url || this.preloadedUrl === url) return;
     this.preloadedUrl = url;
@@ -30,7 +35,9 @@ class AudioEngine {
       window.clearInterval(this.fadeTimer);
       this.fadeTimer = null;
     }
+    this.audio.pause();
     this.audio.src = url;
+    this.audio.load();
     if (!autoplay) return Promise.resolve();
 
     const startPlayback = (): Promise<void> => {

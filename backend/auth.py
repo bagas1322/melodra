@@ -12,19 +12,32 @@ from pydantic import BaseModel
 router = APIRouter(tags=["auth"])
 
 
-def _load_env_file() -> None:
+_ENV_MTIME: float | None = None
+
+
+def _load_env_file(force: bool = False) -> None:
+    global _ENV_MTIME
     env_path = Path(__file__).resolve().parent / ".env"
     if not env_path.exists():
+        return
+    mtime = env_path.stat().st_mtime
+    if not force and _ENV_MTIME is not None and mtime == _ENV_MTIME:
         return
     for raw_line in env_path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip())
+        key = key.strip()
+        value = value.strip()
+        if force or _ENV_MTIME is not None:
+            os.environ[key] = value
+        else:
+            os.environ.setdefault(key, value)
+    _ENV_MTIME = mtime
 
 
-_load_env_file()
+_load_env_file(force=True)
 
 
 class OAuthCallbackBody(BaseModel):
@@ -33,6 +46,7 @@ class OAuthCallbackBody(BaseModel):
 
 
 def _get_env(key: str, default: str = "") -> str:
+    _load_env_file()
     return (os.getenv(key) or default).strip()
 
 
@@ -108,9 +122,10 @@ async def google_callback(body: OAuthCallbackBody) -> dict[str, Any]:
             headers={"Authorization": f"Bearer {access_token}"},
         )
         if profile_resp.status_code != 200:
+            err_body = profile_resp.text.strip()[:240]
             raise HTTPException(
                 status_code=401,
-                detail=f"Gagal mengambil profil Google (HTTP {profile_resp.status_code}).",
+                detail=f"Gagal mengambil profil Google (HTTP {profile_resp.status_code}): {err_body}",
             )
         info = profile_resp.json()
 
@@ -182,9 +197,10 @@ async def spotify_callback(body: OAuthCallbackBody) -> dict[str, Any]:
             headers={"Authorization": f"Bearer {access_token}"},
         )
         if profile_resp.status_code != 200:
+            err_body = profile_resp.text.strip()[:240]
             raise HTTPException(
                 status_code=401,
-                detail=f"Gagal mengambil profil Spotify (HTTP {profile_resp.status_code}).",
+                detail=f"Gagal mengambil profil Spotify (HTTP {profile_resp.status_code}): {err_body}",
             )
         info = profile_resp.json()
 

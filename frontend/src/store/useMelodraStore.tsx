@@ -200,10 +200,16 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (playRequestIdRef.current === reqId) setIsLoadingLyrics(false);
         });
 
-      const tryLoad = async (qualityOverride?: "m4a", fresh = false): Promise<void> => {
+      const tryLoad = async (
+        qualityOverride?: "m4a" | "mp4" | "preview",
+        fresh = false
+      ): Promise<void> => {
+        const defaultQuality = audioEngine.canPlayWebmOpus()
+          ? settings.streamQuality
+          : "m4a";
         const { streamUrl, meta } = await fetchAudioStream(
           track,
-          qualityOverride || settings.streamQuality,
+          qualityOverride || defaultQuality,
           fresh
         );
         if (playRequestIdRef.current !== reqId) return;
@@ -238,25 +244,41 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
       };
 
-      try {
-        try {
-          await tryLoad();
-        } catch (firstErr) {
-          console.warn("[Melodra stream retry fresh m4a]", firstErr);
-          if (playRequestIdRef.current !== reqId) return;
-          // Force fresh re-extraction (handles 404 after server restart/sleep) with m4a container fallback.
-          await tryLoad("m4a", true);
-        }
-      } catch (err) {
+      const attempts: Array<{ quality?: "m4a" | "mp4" | "preview"; fresh: boolean }> = [
+        { fresh: false },
+        { quality: "m4a", fresh: true },
+        { quality: "mp4", fresh: true },
+        { quality: "preview", fresh: true },
+      ];
+
+      let loaded = false;
+      let lastErr: unknown = null;
+      for (const attempt of attempts) {
         if (playRequestIdRef.current !== reqId) return;
-        const reason = err instanceof Error ? err.message : String(err);
-        console.error("[Melodra stream error]", reason);
-        setIsPlaying(false);
-        setStreamError(
-          settings.language === "id"
-            ? `Stream audio gagal dimuat (${reason}). Pastikan backend FastAPI berjalan di port 8000.`
-            : `Could not load audio stream (${reason}). Make sure the FastAPI backend is running on port 8000.`
-        );
+        try {
+          await tryLoad(attempt.quality, attempt.fresh);
+          loaded = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+          console.warn(
+            `[Melodra stream retry ${attempt.quality || "default"} fresh=${attempt.fresh}]`,
+            err
+          );
+        }
+      }
+
+      try {
+        if (!loaded && playRequestIdRef.current === reqId) {
+          const reason = lastErr instanceof Error ? lastErr.message : String(lastErr || "");
+          console.error("[Melodra stream error]", reason);
+          setIsPlaying(false);
+          setStreamError(
+            settings.language === "id"
+              ? "Audio lagu ini sedang tidak tersedia. Coba putar ulang atau pilih lagu lain."
+              : "This track's audio is currently unavailable. Please retry or pick another song."
+          );
+        }
       } finally {
         if (playRequestIdRef.current === reqId) {
           setIsLoadingStream(false);

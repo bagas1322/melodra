@@ -22,7 +22,8 @@ QUALITY_FORMAT_MAP: dict[str, str] = {
     "hi_res": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
     "atmos": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
     "high": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
-    "m4a": "bestaudio[ext=m4a]/bestaudio[acodec=mp4a.40.2]/bestaudio/best",
+    "m4a": "bestaudio[ext=m4a][protocol^=http]/bestaudio[acodec^=mp4a][protocol^=http]/bestaudio[ext=m4a]/best[ext=mp4]/best",
+    "mp4": "best[ext=mp4]/best",
 }
 
 
@@ -54,7 +55,7 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
             if not entry or not entry.get("url"):
                 return None
             ext = str(entry.get("ext") or "webm")
-            mime = "audio/webm" if ext == "webm" else "audio/mp4"
+            mime = "audio/webm" if ext == "webm" else ("video/mp4" if quality == "mp4" else "audio/mp4")
             item_id = str(entry.get("id", ""))
             result = {
                 "id": item_id,
@@ -69,6 +70,7 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
                 "http_headers": entry.get("http_headers") or {},
                 "thumbnail": entry.get("thumbnail") or "",
                 "webpage_url": entry.get("webpage_url") or "",
+                "quality": quality,
             }
             if item_id:
                 _by_id_cache.set(result["cacheKey"], result)
@@ -157,6 +159,9 @@ async def resolve_audio_stream(
     quality: str = "standard",
     fresh: bool = False,
 ) -> dict[str, Any] | None:
+    if quality == "preview":
+        return await _fallback_preview(title, artist)
+
     key = make_key("audio_v2", artist, title, quality)
     if not fresh:
         cached = _stream_cache.get(key)
@@ -172,7 +177,12 @@ async def resolve_audio_stream(
             result = await asyncio.to_thread(_extract_audio_sync, query, quality)
             if result:
                 result["isPreview"] = False
+                result["trackTitle"] = title
+                result["trackArtist"] = artist
+                result["quality"] = quality
                 _stream_cache.set(key, result)
+                if result.get("cacheKey"):
+                    _by_id_cache.set(result["cacheKey"], result)
                 return result
         except RuntimeError as exc:
             logger.warning("Audio fallback failed for query %r: %s", query, exc)
