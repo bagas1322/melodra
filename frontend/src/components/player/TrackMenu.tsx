@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, PanInfo } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronLeft,
   Clock,
@@ -14,7 +14,6 @@ import {
   Radio,
   Sparkles,
   User,
-  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMelodra } from "../../store/useMelodraStore";
@@ -26,6 +25,10 @@ interface TrackMenuProps {
   track: Track;
 }
 
+/**
+ * Compact Apple Music–style Floating Context Menu Popover (w-[260px], rounded-[22px])
+ * rendered via createPortal so it floats cleanly above the ⋯ button without ever clipping.
+ */
 export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) => {
   const navigate = useNavigate();
   const {
@@ -89,12 +92,6 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
     closeAll();
   };
 
-  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.y > 90 || info.velocity.y > 500) {
-      closeAll();
-    }
-  };
-
   const sleepBadge =
     sleepTimer.mode === "off"
       ? isId
@@ -108,119 +105,71 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
           ? `${Math.max(1, Math.ceil((sleepTimer.endsAt - Date.now()) / 60000))}m`
           : "Aktif";
 
-  const surfaceBg = isLight ? "rgba(252, 251, 249, 0.84)" : "rgba(24, 24, 27, 0.82)";
-  const tileBg = isLight ? "rgba(0, 0, 0, 0.045)" : "rgba(255, 255, 255, 0.08)";
-  const borderCol = isLight ? "rgba(255, 255, 255, 0.65)" : "rgba(255, 255, 255, 0.14)";
-  const dividerCol = isLight ? "rgba(0, 0, 0, 0.07)" : "rgba(255, 255, 255, 0.09)";
+  const surfaceBg = isLight ? "rgba(252, 251, 249, 0.8)" : "rgba(24, 24, 27, 0.78)";
+  const tileBg = isLight ? "rgba(0, 0, 0, 0.05)" : "rgba(255, 255, 255, 0.09)";
+  const borderCol = isLight ? "rgba(255, 255, 255, 0.55)" : "rgba(255, 255, 255, 0.16)";
+  const dividerCol = isLight ? "rgba(0, 0, 0, 0.08)" : "rgba(255, 255, 255, 0.1)";
   const inkPrimary = isLight ? "#141413" : "#F5F5F4";
-  const inkSecondary = isLight ? "rgba(20, 20, 19, 0.62)" : "rgba(245, 245, 244, 0.62)";
+  const inkSecondary = isLight ? "rgba(20, 20, 19, 0.62)" : "rgba(245, 245, 244, 0.65)";
 
   const rowClass =
-    "w-full text-left px-3.5 min-h-[46px] text-sm font-medium flex items-center justify-between gap-3 cursor-pointer active:scale-[0.98] transition-transform";
+    "w-full text-left px-3.5 py-2.5 text-[14px] font-medium flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.97] transition-transform hover:bg-black/5 dark:hover:bg-white/5";
 
   const content = (
     <AnimatePresence>
       {open && (
         <>
-          {/* Full-screen soft blurred backdrop so lyrics never bleed sharply behind the sheet */}
+          {/* Subtle click-outside backdrop */}
           <motion.div
             key="trackmenu-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.14 }}
             onClick={closeAll}
-            className="fixed inset-0 z-[99] bg-black/38"
-            style={{ backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }}
+            className="fixed inset-0 z-[99] bg-black/15"
+            style={{ backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)" }}
           />
 
-          {/* Single unified Liquid Glass floating sheet */}
+          {/* Compact floating context popover anchored cleanly near bottom-right / ⋯ trigger */}
           <motion.div
-            key="trackmenu-sheet"
-            initial={{ y: 80, scale: 0.94, opacity: 0 }}
-            animate={{ y: 0, scale: 1, opacity: 1 }}
-            exit={{ y: 60, scale: 0.95, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 360, damping: 24, mass: 0.85 }}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.45 }}
-            onDragEnd={handleDragEnd}
-            role="dialog"
-            aria-modal="true"
+            key="trackmenu-popover"
+            initial={{ opacity: 0, scale: 0.72, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.78, y: 6 }}
+            transition={{ type: "spring", stiffness: 420, damping: 28 }}
+            role="menu"
             aria-label={isId ? "Menu lagu" : "Track options"}
-            className="fixed inset-x-0 bottom-0 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:bottom-6 z-[100] mx-3 mb-3 sm:m-0 sm:w-[360px] max-h-[82dvh] overflow-y-auto no-scrollbar rounded-[32px] p-4"
+            className="fixed right-4 bottom-28 sm:right-8 sm:bottom-24 z-[100] w-[262px] max-h-[70dvh] overflow-y-auto no-scrollbar rounded-[22px] p-1.5"
             style={{
+              transformOrigin: "bottom right",
               backgroundColor: surfaceBg,
-              backdropFilter: "blur(36px) saturate(180%)",
-              WebkitBackdropFilter: "blur(36px) saturate(180%)",
+              backdropFilter: "blur(32px) saturate(180%)",
+              WebkitBackdropFilter: "blur(32px) saturate(180%)",
               border: `1px solid ${borderCol}`,
-              boxShadow: "0 -12px 44px rgba(0, 0, 0, 0.24)",
+              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.24)",
               color: inkPrimary,
-              paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
             }}
           >
-            {/* Drag handle */}
-            <div
-              className="w-10 h-1 rounded-full mx-auto mb-3 opacity-25"
-              style={{ backgroundColor: inkPrimary }}
-              aria-hidden="true"
-            />
-
-            {/* Mini Track Header */}
-            <div className="flex items-center gap-3 pb-3 mb-3" style={{ borderBottom: `1px solid ${dividerCol}` }}>
-              {subView !== "menu" ? (
-                <button
-                  type="button"
-                  onClick={() => setSubView("menu")}
-                  aria-label="Kembali"
-                  className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-                  style={{ backgroundColor: tileBg, color: inkPrimary }}
-                >
-                  <ChevronLeft size={18} />
-                </button>
-              ) : (
-                <img
-                  src={track.cover}
-                  alt={track.title}
-                  className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm"
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold truncate" style={{ color: inkPrimary }}>
-                  {subView === "menu"
-                    ? track.title
-                    : subView === "playlist"
-                      ? isId
-                        ? "Tambah ke Playlist"
-                        : "Add to Playlist"
-                      : subView === "sleep"
-                        ? "Sleep Timer"
-                        : isId
-                          ? "Info Kredit Lagu"
-                          : "Track Credits"}
-                </p>
-                <p className="text-xs truncate" style={{ color: inkSecondary }}>
-                  {subView === "menu" ? track.artist : track.title}
-                </p>
-              </div>
+            {subView !== "menu" && (
               <button
                 type="button"
-                onClick={closeAll}
-                aria-label="Tutup"
-                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-                style={{ backgroundColor: tileBg, color: inkSecondary }}
+                onClick={() => setSubView("menu")}
+                className="w-full flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold cursor-pointer mb-1 rounded-xl hover:bg-black/5"
+                style={{ color: inkSecondary }}
               >
-                <X size={16} />
+                <ChevronLeft size={14} />
+                <span>{isId ? "Kembali" : "Back"}</span>
               </button>
-            </div>
+            )}
 
             {subView === "menu" && (
-              <div className="space-y-3">
-                {/* 2x2 Quick Actions Glass Grid (No duplicates!) */}
-                <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                {/* Top row: 4 horizontal quick-action icon tiles */}
+                <div className="grid grid-cols-4 gap-1 p-1">
                   {[
                     {
-                      label: isId ? "Bagikan Lirik" : "Share Lyrics",
+                      label: isId ? "Lirik" : "Lyrics",
                       Icon: Sparkles,
                       onClick: () => {
                         closeAll();
@@ -228,7 +177,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                       },
                     },
                     {
-                      label: isId ? "Buat Poster" : "Poster Maker",
+                      label: "Poster",
                       Icon: ImageIcon,
                       onClick: () => {
                         closeAll();
@@ -236,7 +185,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                       },
                     },
                     {
-                      label: "Listen Together",
+                      label: isId ? "Bareng" : "Room",
                       Icon: Radio,
                       onClick: () => {
                         closeAll();
@@ -244,7 +193,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                       },
                     },
                     {
-                      label: isId ? "Salin Tautan" : "Copy Link",
+                      label: isId ? "Salin" : "Copy",
                       Icon: Copy,
                       onClick: () => void handleCopyLink(),
                     },
@@ -253,77 +202,64 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                       key={label}
                       type="button"
                       onClick={onClick}
-                      className="rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer active:scale-[0.97] transition-transform"
+                      className="rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 cursor-pointer active:scale-95 transition-transform"
                       style={{ backgroundColor: tileBg, color: inkPrimary }}
                     >
-                      <Icon size={19} strokeWidth={1.9} />
-                      <span className="text-[11px] font-semibold leading-tight">{label}</span>
+                      <Icon size={16} strokeWidth={1.9} />
+                      <span className="text-[10px] font-semibold leading-none">{label}</span>
                     </button>
                   ))}
                 </div>
 
-                {/* Queue Group */}
-                <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: tileBg }}>
+                <div className="mx-2 my-1" style={{ borderTop: `1px solid ${dividerCol}` }} />
+
+                {/* Compact vertical list */}
+                <div className="flex flex-col">
                   <button
                     type="button"
                     className={rowClass}
-                    style={{ borderBottom: `1px solid ${dividerCol}` }}
                     onClick={() => {
                       addToQueueNext(track);
                       closeAll();
                     }}
                   >
-                    <span className="flex items-center gap-3">
-                      <ListStart size={17} style={{ color: inkSecondary }} />
-                      <span>Play Next</span>
-                    </span>
+                    <span>Play Next</span>
+                    <ListStart size={16} style={{ color: inkSecondary }} />
                   </button>
                   <button
                     type="button"
                     className={rowClass}
-                    style={{ borderBottom: `1px solid ${dividerCol}` }}
                     onClick={() => {
                       addToQueueLast(track);
                       closeAll();
                     }}
                   >
-                    <span className="flex items-center gap-3">
-                      <ListEnd size={17} style={{ color: inkSecondary }} />
-                      <span>Play Last</span>
-                    </span>
+                    <span>Play Last</span>
+                    <ListEnd size={16} style={{ color: inkSecondary }} />
                   </button>
-                  <button
-                    type="button"
-                    className={rowClass}
-                    onClick={() => setSubView("playlist")}
-                  >
-                    <span className="flex items-center gap-3">
-                      <ListMusic size={17} style={{ color: inkSecondary }} />
-                      <span>{isId ? "Tambah ke Playlist" : "Add to Playlist"}</span>
-                    </span>
+                  <button type="button" className={rowClass} onClick={() => setSubView("playlist")}>
+                    <span>{isId ? "Tambah ke Playlist" : "Add to Playlist"}</span>
+                    <ListMusic size={16} style={{ color: inkSecondary }} />
                   </button>
                 </div>
 
-                {/* Extras Group */}
-                <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: tileBg }}>
+                <div className="mx-2 my-1" style={{ borderTop: `1px solid ${dividerCol}` }} />
+
+                <div className="flex flex-col">
                   <button
                     type="button"
                     className={rowClass}
-                    style={{ borderBottom: `1px solid ${dividerCol}` }}
                     onClick={() => {
                       closeAll();
                       navigate("/ambient");
                     }}
                   >
-                    <span className="flex items-center gap-3">
-                      <Disc3 size={17} style={{ color: inkSecondary }} />
-                      <span>{isId ? "Mode Ambient" : "Ambient Mode"}</span>
-                    </span>
+                    <span>{isId ? "Mode Ambient" : "Ambient Mode"}</span>
+                    <Disc3 size={16} style={{ color: inkSecondary }} />
                   </button>
                   <button
                     type="button"
                     className={rowClass}
-                    style={{ borderBottom: `1px solid ${dividerCol}` }}
                     onClick={() => {
                       closeAll();
                       navigate(
@@ -333,88 +269,66 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                       );
                     }}
                   >
-                    <span className="flex items-center gap-3">
-                      <User size={17} style={{ color: inkSecondary }} />
-                      <span>{isId ? "Lihat Artis / Album" : "View Artist / Album"}</span>
-                    </span>
+                    <span>{isId ? "Lihat Artis / Album" : "Artist / Album"}</span>
+                    <User size={16} style={{ color: inkSecondary }} />
                   </button>
-                  <button
-                    type="button"
-                    className={rowClass}
-                    style={{ borderBottom: `1px solid ${dividerCol}` }}
-                    onClick={() => setSubView("sleep")}
-                  >
-                    <span className="flex items-center gap-3">
-                      <Clock size={17} style={{ color: inkSecondary }} />
-                      <span>Sleep Timer</span>
-                    </span>
-                    <span className="text-xs font-semibold" style={{ color: "var(--accent)" }}>
+                  <button type="button" className={rowClass} onClick={() => setSubView("sleep")}>
+                    <span>Sleep Timer</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--accent)" }}>
                       {sleepBadge}
+                      <Clock size={14} style={{ color: inkSecondary }} />
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    className={rowClass}
-                    onClick={() => setSubView("credits")}
-                  >
-                    <span className="flex items-center gap-3">
-                      <Info size={17} style={{ color: inkSecondary }} />
-                      <span>{isId ? "Info Kredit Lagu" : "Track Credits"}</span>
-                    </span>
+                  <button type="button" className={rowClass} onClick={() => setSubView("credits")}>
+                    <span>{isId ? "Info Kredit Lagu" : "Track Credits"}</span>
+                    <Info size={16} style={{ color: inkSecondary }} />
                   </button>
                 </div>
               </div>
             )}
 
             {subView === "playlist" && (
-              <div className="space-y-2.5">
-                <form onSubmit={handleCreateAndAdd} className="flex gap-2">
+              <div className="p-1.5 space-y-2">
+                <form onSubmit={handleCreateAndAdd} className="flex gap-1.5">
                   <input
                     type="text"
                     value={newPlaylistName}
                     onChange={(e) => setNewPlaylistName(e.target.value)}
-                    placeholder={isId ? "Nama playlist baru..." : "New playlist name..."}
-                    className="flex-1 px-3 min-h-[42px] rounded-xl text-xs focus:outline-none"
+                    placeholder={isId ? "Playlist baru..." : "New playlist..."}
+                    className="flex-1 min-w-0 px-2.5 h-9 rounded-xl text-xs focus:outline-none"
                     style={{ backgroundColor: tileBg, color: inkPrimary }}
                   />
                   <button
                     type="submit"
-                    className="px-4 min-h-[42px] rounded-xl text-xs font-bold cursor-pointer"
+                    className="px-3 h-9 rounded-xl text-xs font-bold cursor-pointer shrink-0"
                     style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                   >
                     {isId ? "Buat" : "Add"}
                   </button>
                 </form>
-                <div className="rounded-2xl overflow-hidden max-h-56 overflow-y-auto" style={{ backgroundColor: tileBg }}>
-                  {playlists.length === 0 ? (
-                    <p className="text-xs text-center py-4" style={{ color: inkSecondary }}>
-                      {isId ? "Belum ada playlist." : "No playlists yet."}
-                    </p>
-                  ) : (
-                    playlists.map((pl, idx) => (
-                      <button
-                        key={pl.id}
-                        type="button"
-                        className={rowClass}
-                        style={idx < playlists.length - 1 ? { borderBottom: `1px solid ${dividerCol}` } : undefined}
-                        onClick={() => {
-                          addTrackToPlaylist(pl.id, track);
-                          closeAll();
-                        }}
-                      >
-                        <span className="truncate">{pl.name}</span>
-                        <span className="text-xs shrink-0" style={{ color: inkSecondary }}>
-                          {pl.tracks.length}
-                        </span>
-                      </button>
-                    ))
-                  )}
+                <div className="max-h-44 overflow-y-auto space-y-0.5">
+                  {playlists.map((pl) => (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      className={rowClass}
+                      onClick={() => {
+                        addTrackToPlaylist(pl.id, track);
+                        closeAll();
+                      }}
+                    >
+                      <span className="truncate">{pl.name}</span>
+                      <span className="text-xs shrink-0" style={{ color: inkSecondary }}>
+                        {pl.tracks.length}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
 
             {subView === "sleep" && (
-              <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: tileBg }}>
+              <div className="flex flex-col">
                 {(
                   [
                     { val: "off", label: isId ? "Matikan Timer" : "Turn Off" },
@@ -423,12 +337,11 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
                     { val: 60, label: isId ? "60 menit" : "60 minutes" },
                     { val: "end-of-track", label: isId ? "Akhir lagu ini" : "End of track" },
                   ] as const
-                ).map((opt, idx, arr) => (
+                ).map((opt) => (
                   <button
                     key={String(opt.val)}
                     type="button"
                     className={rowClass}
-                    style={idx < arr.length - 1 ? { borderBottom: `1px solid ${dividerCol}` } : undefined}
                     onClick={() => {
                       setSleepTimer(opt.val);
                       closeAll();
@@ -441,7 +354,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
             )}
 
             {subView === "credits" && (
-              <div className="rounded-2xl p-4 space-y-2 text-xs" style={{ backgroundColor: tileBg }}>
+              <div className="p-2.5 space-y-1.5 text-xs">
                 <div className="flex justify-between gap-2">
                   <span style={{ color: inkSecondary }}>{isId ? "Judul" : "Title"}</span>
                   <span className="font-semibold text-right truncate">{track.title}</span>

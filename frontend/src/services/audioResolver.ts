@@ -203,6 +203,11 @@ const BAD_RESULT_KEYWORDS = [
   "extended",
   "cover",
   "live",
+  "instrumental",
+  "remix",
+  "8d",
+  "parody",
+  "shorts",
 ];
 
 const NOISE_RE =
@@ -294,18 +299,22 @@ function pickBestSearchCandidate<
         score -= kw === "live" || kw === "cover" ? 40 : 90;
       }
     }
-    if (title.includes("official audio") || title.includes("lyric") || channel.includes("topic")) {
-      score += 22;
+    if (title.includes("official audio") || title.includes("lyric")) {
+      score += 24;
+    }
+    if (channel.includes("- topic") || channel.endsWith("topic") || channel.includes("vevo")) {
+      score += 48;
     }
 
-    // Strict duration validation (±10s tolerance).
+    // Strict duration validation: <= 4s gets top score, > 12-15s penalized heavily.
     if (expectedDuration > 30 && dur > 0) {
       const diff = Math.abs(dur - expectedDuration);
-      if (diff <= 10) score += 95;
-      else if (diff <= 18) score += 25;
-      else score -= Math.min(220, 60 + diff * 1.4);
-      if (dur > expectedDuration + 25) score -= 140;
-      if (dur > expectedDuration * 1.3 + 20) score -= 220;
+      if (diff <= 4) score += 130;
+      else if (diff <= 10) score += 85;
+      else if (diff <= 15) score += 10;
+      else score -= Math.min(260, 120 + diff * 1.8);
+      if (dur > expectedDuration + 20) score -= 180;
+      if (dur > expectedDuration * 1.3 + 20) score -= 240;
     } else if (dur > 0) {
       if (dur > 420) score -= 200;
       else if (dur > 325) score -= 120;
@@ -497,7 +506,7 @@ export async function resolveAudioSource(
 
     const cleanTitle = track.title.replace(NOISE_RE, " ").trim() || track.title.trim();
     const cleanArtist = track.artist.replace(NOISE_RE, " ").trim() || track.artist.trim();
-    const query = `"${cleanTitle}" ${cleanArtist} official audio`.trim();
+    const query = `"${cleanTitle}" "${cleanArtist}" official audio`.trim();
 
     const piped = await resolveViaPiped(
       query,
