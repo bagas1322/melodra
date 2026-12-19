@@ -17,6 +17,7 @@ import { FORMAT_DURATION } from "../data/constants";
 import { useChatNotifications } from "../hooks/useChatNotifications";
 import { searchTracks } from "../services/api";
 import { audioEngine } from "../services/audioEngine";
+import { webAudioEnhancer } from "../services/audioEnhancer";
 import { prefetchAudioSource, resolveAudioSource } from "../services/audioResolver";
 import {
   connectToRoom,
@@ -499,9 +500,9 @@ export const ListenTogetherRoomPage: React.FC = () => {
       return;
     }
 
-    // Tolerant Drift Correction:
-    // - Deadzone < 4.0s: leave audio completely smooth & untouched
-    // - Hard seek >= 4.0s ONLY with >= 6s cooldown
+    // iOS Safari–safe Drift Correction:
+    // - Never hard-seek on minor drift; let native <audio> timeupdate tick smoothly (0:10 -> 0:11 -> 0:12)
+    // - Hard seek ONLY if severely out of sync (>= 8.0s) with >= 12s cooldown
     const signedDrift = currentTimeRef.current - targetPos;
     const absDrift = Math.abs(signedDrift);
     try {
@@ -510,7 +511,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
       // ignore playbackRate errors on unsupported streams
     }
 
-    if (absDrift >= 4.0 && now - lastHardSeekAtRef.current > 6000) {
+    if (absDrift >= 8.0 && now - lastHardSeekAtRef.current > 12000) {
       lastHardSeekAtRef.current = now;
       suppressSyncRef.current = true;
       seek(targetPos);
@@ -767,7 +768,18 @@ export const ListenTogetherRoomPage: React.FC = () => {
     };
   }, [code, myId, myName, myColor, isHost, roomName, roomMode]);
 
+  const unlockMobileAudio = () => {
+    try {
+      webAudioEnhancer.resume();
+      audioEngine.element.muted = false;
+      audioEngine.element.volume = 1;
+    } catch {
+      // ignore
+    }
+  };
+
   const handleUnlockGuestAudio = () => {
+    unlockMobileAudio();
     if (!pendingSync) return;
     suppressSyncRef.current = true;
     void playTrack(pendingSync.track, [pendingSync.track, ...roomQueue.map((q) => q.track)]).then(() => {
@@ -800,6 +812,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
   };
 
   const handleTogglePlaySync = () => {
+    unlockMobileAudio();
     if (roomMode === "host" && !isHost) {
       showToast(isId ? "Hanya host yang mengontrol pemutaran" : "Only the host controls playback");
       return;
@@ -852,6 +865,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
   };
 
   const handlePlayTrackInRoom = (tr: Track) => {
+    unlockMobileAudio();
     const now = Date.now();
     // 2s track transition lock prevents multi-skip echo loops
     if (now - lastTrackChangeAtRef.current < 1800) return;

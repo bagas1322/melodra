@@ -21,6 +21,15 @@ class WebAudioEnhancer {
   attach(audioEl: HTMLAudioElement): void {
     if (this.attachedEl === audioEl || this.disabledForCors) return;
     if (typeof window === "undefined") return;
+    // Bypass Web Audio routing on iOS Safari to prevent suspended/silent audio bugs.
+    const ua = navigator.userAgent || "";
+    const isIOS =
+      /iP(hone|od|ad)/.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIOS) {
+      this.disabledForCors = true;
+      return;
+    }
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
