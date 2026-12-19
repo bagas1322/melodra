@@ -115,6 +115,15 @@ export const NowPlayingPage: React.FC = () => {
     }
   }, [isPlaying, mediaMode, videoUrl]);
 
+  // Close desktop Now Playing quickly with Escape key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") navigate(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navigate]);
+
   const activeLyricIndex = useMemo(() => {
     if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
     let idx = -1;
@@ -224,17 +233,38 @@ export const NowPlayingPage: React.FC = () => {
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
           const dist = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
-          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.6, dist * 1.15);
+          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.2, dist * 1.1);
+          const isLightSurface =
+            settings.theme === "warm-paper" ||
+            settings.theme === "pure-mist" ||
+            settings.theme === "matcha-paper" ||
+            settings.theme === "blush-stone";
+          const fillActiveColor = isLightSurface ? "#111110" : "#FFFFFF";
+          const fillDimColor = isLightSurface ? "rgba(0,0,0,0.28)" : "rgba(255,255,255,0.32)";
+
+          const nextLineTime =
+            lyrics.synced && idx + 1 < lyrics.lines.length
+              ? lyrics.lines[idx + 1].time
+              : duration > 0
+                ? duration
+                : line.time + 4;
+          const lineDur = Math.max(0.8, nextLineTime - line.time);
+          const linePct = isActive
+            ? Math.max(0, Math.min(100, ((currentTime - line.time) / lineDur) * 100))
+            : idx < activeLyricIndex
+              ? 100
+              : 0;
+
           const opacityVal = !lyrics.synced
-            ? 0.88
+            ? 0.9
             : isActive
               ? 1
               : dist === 1
-                ? 0.5
+                ? 0.56
                 : dist === 2
-                  ? 0.3
-                  : 0.16;
-          const scaleVal = isActive ? 1.06 : dist === 1 ? 0.97 : 0.93;
+                  ? 0.34
+                  : 0.18;
+          const scaleVal = isActive ? 1.03 : dist === 1 ? 0.97 : 0.94;
           return (
             <motion.button
               key={`${idx}-${line.time}`}
@@ -266,24 +296,22 @@ export const NowPlayingPage: React.FC = () => {
                 }
               }}
               animate={{
-                scale: isActive && isPlaying ? [1.04, 1.07, 1.04] : scaleVal,
+                scale: scaleVal,
                 opacity: opacityVal,
               }}
-              transition={
-                isActive && isPlaying
-                  ? {
-                      scale: { duration: 3.4, repeat: Infinity, ease: "easeInOut" },
-                      opacity: { duration: 0.25 },
-                    }
-                  : { type: "spring", stiffness: 280, damping: 26 }
-              }
-              className={`block w-full text-left font-display leading-snug origin-left cursor-pointer hover:opacity-85 ${
+              transition={{ type: "spring", stiffness: 280, damping: 26 }}
+              className={`block w-full text-left font-display leading-snug origin-left cursor-pointer hover:opacity-90 ${
                 isActive ? "text-2xl sm:text-3xl font-bold my-4" : "text-lg sm:text-xl font-semibold"
               }`}
               style={{
-                color: "var(--text-primary)",
+                color: isActive ? "transparent" : "var(--text-primary)",
+                backgroundImage: isActive
+                  ? `linear-gradient(90deg, ${fillActiveColor} ${linePct}%, ${fillDimColor} ${Math.min(100, linePct + 6)}%)`
+                  : undefined,
+                WebkitBackgroundClip: isActive ? "text" : undefined,
+                backgroundClip: isActive ? "text" : undefined,
                 filter: blurPx > 0 ? `blur(${blurPx}px)` : "none",
-                transition: "filter 340ms ease",
+                transition: "filter 340ms ease, background-position 120ms linear",
               }}
             >
               {line.text || "..."}
@@ -421,9 +449,28 @@ export const NowPlayingPage: React.FC = () => {
 
   return (
     <>
-      {/* Desktop / Window Layout (>= 1024px) inside main area so Left Sidebar stays visible */}
-      <div className="hidden lg:flex flex-col min-h-dvh px-8 xl:px-12 py-6 max-w-6xl mx-auto w-full">
-        <header className="flex items-center justify-between gap-4 pb-6 shrink-0">
+      {/* Desktop / Window Full-Screen Immersive Layout (>= 1024px, sidebar hidden) */}
+      <div className="hidden lg:flex relative overflow-hidden flex-col min-h-dvh px-8 xl:px-14 py-6 w-full">
+        {/* Animated Apple Music–style blurred cover backdrop */}
+        {currentTrack.cover && (
+          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+            <motion.img
+              src={currentTrack.cover}
+              alt=""
+              animate={{ scale: [1.18, 1.32, 1.18], rotate: [0, 8, -6, 0] }}
+              transition={{ duration: 28, repeat: Infinity, ease: "easeInOut" }}
+              className="w-full h-full object-cover blur-[88px] opacity-35"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent) 0%, color-mix(in srgb, var(--bg) 78%, transparent) 100%)",
+              }}
+            />
+          </div>
+        )}
+        <header className="relative z-10 flex items-center justify-between gap-4 pb-6 shrink-0 max-w-6xl mx-auto w-full">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -500,12 +547,10 @@ export const NowPlayingPage: React.FC = () => {
                 renderMutedVideo()
               ) : mediaMode === "lyrics" ? (
                 <div
-                  className="w-full h-full overflow-y-auto no-scrollbar px-5 rounded-2xl border"
+                  className="w-full h-full overflow-y-auto no-scrollbar px-2"
                   style={{
-                    backgroundColor: "var(--surface)",
-                    borderColor: "var(--border)",
-                    maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
-                    WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+                    maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                    WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
                   }}
                 >
                   {renderLyricsList(true)}

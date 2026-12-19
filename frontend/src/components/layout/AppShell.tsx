@@ -39,7 +39,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     location.pathname.startsWith("/settings/");
 
   const isLiquid = settings.materialStyle === "liquid";
-  const showDesktopSidebar = !isImmersive;
+  const showDesktopSidebar = !isImmersive && !isNowPlaying;
   const showMobileChrome = !isImmersive && !isNowPlaying;
   const showDesktopMiniBar = !isImmersive && !isNowPlaying && Boolean(currentTrack);
 

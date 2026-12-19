@@ -85,6 +85,7 @@ export type ThemeMode =
   | "matcha-paper"
   | "blush-stone";
 export type MaterialStyle = "solid" | "liquid";
+export type StyleConcept = "minimal" | "brutalist" | "manga" | "glass-cover";
 export type AccentId =
   | "vermilion"
   | "terracotta"
@@ -154,6 +155,7 @@ export interface UserProfile {
 export interface AppSettings {
   theme: ThemeMode;
   materialStyle: MaterialStyle;
+  styleConcept?: StyleConcept;
   accent: AccentId;
   language: AppLanguage;
   font: FontChoice;

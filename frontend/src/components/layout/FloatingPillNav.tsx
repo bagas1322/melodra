@@ -108,7 +108,7 @@ export const FloatingPillNav: React.FC = () => {
 
   return (
     <div
-      className="fixed left-0 right-0 z-40 px-4 lg:hidden pointer-events-none"
+      className="mobile-pill-dock fixed left-0 right-0 z-40 px-4 lg:hidden pointer-events-none"
       style={{ bottom: "calc(0.85rem + env(safe-area-inset-bottom, 0px))" }}
     >
       <div className="max-w-md mx-auto flex flex-col gap-2 pointer-events-auto">

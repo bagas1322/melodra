@@ -23,7 +23,23 @@ export const ShareLyricsPage: React.FC = () => {
   const [cardStyle, setCardStyle] = useState<LyricCardStyle>("glass");
   const [ratio, setRatio] = useState<ShareRatio>(settings.defaultShareRatio);
   const [fontChoice, setFontChoice] = useState<FontChoice>(settings.font);
+  const [customFont, setCustomFont] = useState<string>("DM Sans");
   const [solidSwatchIdx, setSolidSwatchIdx] = useState(0);
+
+  const SHARE_FONTS = [
+    { name: "DM Sans", family: "'DM Sans', sans-serif" },
+    { name: "Syne", family: "'Syne', sans-serif" },
+    { name: "Space Grotesk", family: "'Space Grotesk', sans-serif" },
+    { name: "Playfair Display", family: "'Playfair Display', serif" },
+    { name: "Fraunces", family: "'Fraunces', serif" },
+    { name: "Instrument Serif", family: "'Instrument Serif', serif" },
+    { name: "Bebas Neue", family: "'Bebas Neue', sans-serif" },
+    { name: "Anton", family: "'Anton', sans-serif" },
+    { name: "Caveat", family: "'Caveat', cursive" },
+    { name: "JetBrains Mono", family: "'JetBrains Mono', monospace" },
+  ];
+  const activeFontFamily =
+    SHARE_FONTS.find((f) => f.name === customFont)?.family || "'DM Sans', sans-serif";
   const [palette, setPalette] = useState<ExtractedPalette>({ primary: "#2C3A47", secondary: "#12171D" });
   const [exporting, setExporting] = useState(false);
 
@@ -255,28 +271,32 @@ export const ShareLyricsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="inline-flex gap-1.5">
-            {(
-              [
-                { id: "sans", label: "Sans" },
-                { id: "serif", label: "Serif" },
-                { id: "condensed", label: "Condensed" },
-              ] as const
-            ).map((f) => {
-              const active = fontChoice === f.id;
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 max-w-full">
+            {SHARE_FONTS.map((f) => {
+              const active = customFont === f.name;
               return (
                 <button
-                  key={f.id}
+                  key={f.name}
                   type="button"
-                  onClick={() => setFontChoice(f.id)}
-                  className="px-3 min-h-[34px] rounded-full border text-xs font-medium cursor-pointer"
+                  onClick={() => {
+                    setCustomFont(f.name);
+                    if (f.name.includes("Serif") || f.name === "Fraunces" || f.name === "Playfair Display") {
+                      setFontChoice("serif");
+                    } else if (f.name === "Bebas Neue" || f.name === "Anton") {
+                      setFontChoice("condensed");
+                    } else {
+                      setFontChoice("sans");
+                    }
+                  }}
+                  className="px-3 min-h-[34px] rounded-full border text-xs font-medium shrink-0 cursor-pointer"
                   style={{
+                    fontFamily: f.family,
                     borderColor: active ? "var(--accent)" : "var(--border)",
                     backgroundColor: active ? "var(--surface-raised)" : "var(--surface)",
                     color: "var(--text-primary)",
                   }}
                 >
-                  {f.label}
+                  {f.name}
                 </button>
               );
             })}
@@ -345,7 +365,10 @@ export const ShareLyricsPage: React.FC = () => {
               </div>
 
               {/* Lyrics center focus */}
-              <div className={`my-auto py-5 space-y-2 ${fontClass}`} style={{ color: textColor }}>
+              <div
+                className={`my-auto py-5 space-y-2 ${fontClass}`}
+                style={{ color: textColor, fontFamily: activeFontFamily }}
+              >
                 {selectedLines.length === 0 ? (
                   <p className="text-lg opacity-60">
                     {isId ? "Pilih 1–4 baris lirik di bawah..." : "Select 1–4 lyric lines below..."}

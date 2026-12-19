@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Compass, Disc3, Settings, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useInstallPrompt } from "../../context/InstallContext";
 import { useMelodra } from "../../store/useMelodraStore";
 
 /**
@@ -11,6 +12,7 @@ import { useMelodra } from "../../store/useMelodraStore";
 export const ProfileAvatarMenu: React.FC = () => {
   const navigate = useNavigate();
   const { profile, settings } = useMelodra();
+  const { updateAvailable } = useInstallPrompt();
   const isId = settings.language === "id";
   const [open, setOpen] = useState(false);
 
@@ -46,6 +48,12 @@ export const ProfileAvatarMenu: React.FC = () => {
           initials
         )}
       </button>
+      {updateAvailable && (
+        <span
+          aria-label="New update available"
+          className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 border-2 border-[var(--bg)] pointer-events-none"
+        />
+      )}
 
       <AnimatePresence>
         {open && (
@@ -80,7 +88,12 @@ export const ProfileAvatarMenu: React.FC = () => {
                   style={{ color: "var(--text-primary)" }}
                 >
                   <Icon size={15} />
-                  <span>{label}</span>
+                  <span className="flex-1 text-left">{label}</span>
+                  {path === "/settings" && updateAvailable && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold uppercase">
+                      New
+                    </span>
+                  )}
                 </button>
               ))}
             </motion.div>

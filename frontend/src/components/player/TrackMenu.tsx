@@ -83,26 +83,29 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
             exit={{ opacity: 0 }}
             transition={{ duration: 0.14 }}
             onClick={closeAll}
-            className="fixed inset-0 z-[55] bg-black/25"
+            className="fixed inset-0 z-[55] bg-black/40 backdrop-blur-[2px]"
           />
           <motion.div
             key="trackmenu-popover"
-            initial={{ opacity: 0, scale: 0.9, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92, y: 6 }}
-            transition={{ type: "spring", stiffness: 460, damping: 30 }}
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
             style={{
               transformOrigin: "bottom right",
               backgroundColor: "var(--glass-bg, var(--surface))",
               borderColor: "var(--border)",
-              boxShadow: "0 18px 40px rgba(0, 0, 0, 0.45)",
+              boxShadow: "0 18px 48px rgba(0, 0, 0, 0.48)",
               backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
               WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
+              paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))",
             }}
-            className="absolute right-0 bottom-12 z-[56] w-72 max-w-[82vw] rounded-2xl border p-2 overflow-hidden melodra-glass liquid-surface"
+            className="fixed inset-x-0 bottom-0 max-h-[80dvh] rounded-t-3xl border-t border-x sm:border sm:fixed sm:inset-x-auto sm:right-6 sm:bottom-24 sm:w-64 sm:max-h-[70vh] sm:rounded-2xl z-[56] p-3 overflow-y-auto no-scrollbar melodra-glass liquid-surface"
             role="menu"
             aria-label={isId ? "Menu lagu" : "Track options"}
           >
+            {/* Mobile bottom-sheet drag handle */}
+            <div className="sm:hidden w-10 h-1 rounded-full bg-current opacity-20 mx-auto mb-2.5" aria-hidden="true" />
             {subView !== "menu" && (
               <button
                 type="button"

@@ -29,6 +29,7 @@ export const HomePage: React.FC = () => {
   const [genreError, setGenreError] = useState<string | null>(null);
   const [artistPlaylists, setArtistPlaylists] = useState<DiscoverPlaylist[]>([]);
   const recentScrollRef = useRef<HTMLDivElement | null>(null);
+  const trendingScrollRef = useRef<HTMLDivElement | null>(null);
 
   const scrollRecent = (dir: -1 | 1) => {
     const el = recentScrollRef.current;
@@ -36,11 +37,25 @@ export const HomePage: React.FC = () => {
     el.scrollBy({ left: dir * 320, behavior: "smooth" });
   };
 
+  const scrollTrending = (dir: -1 | 1) => {
+    const el = trendingScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 360, behavior: "smooth" });
+  };
+
   const loadCharts = (region: "id" | "global") => {
     setChartsLoading(true);
     setChartsError(null);
-    fetchCharts(region, 12)
-      .then((res) => setCharts(res))
+    // Fetch a larger pool (35) and shuffle dynamically so every refresh feels fresh
+    fetchCharts(region, 35)
+      .then((res) => {
+        const pool = [...res];
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        setCharts(pool.slice(0, 12));
+      })
       .catch(() =>
         setChartsError(
           isId
@@ -127,6 +142,77 @@ export const HomePage: React.FC = () => {
           {isId ? "Cari lagu" : "Find music"}
         </button>
       </header>
+
+      {/* Trending Sekarang — Big Swipeable Horizontal Grid */}
+      {charts.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+              {isId ? "Trending Sekarang" : "Trending Now"}
+            </h2>
+            <div className="hidden sm:flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollTrending(-1)}
+                aria-label="Geser kiri"
+                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollTrending(1)}
+                aria-label="Geser kanan"
+                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+          <div
+            ref={trendingScrollRef}
+            className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
+          >
+            {charts.slice(0, 8).map((track) => (
+              <motion.button
+                key={`trending-${track.id}`}
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => {
+                  void playTrack(track, charts);
+                  navigate("/now-playing");
+                }}
+                className="group relative w-[220px] sm:w-[250px] shrink-0 snap-start rounded-3xl overflow-hidden border text-left cursor-pointer melodra-glass"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
+              >
+                <div className="relative aspect-square w-full overflow-hidden">
+                  <img
+                    src={track.cover}
+                    alt={track.title}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <span
+                    className="absolute right-3 bottom-3 w-11 h-11 rounded-full flex items-center justify-center shadow-xl"
+                    style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                  >
+                    <Play size={16} fill="currentColor" />
+                  </span>
+                </div>
+                <div className="p-3.5">
+                  <p className="font-display text-sm font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                    {track.title}
+                  </p>
+                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                    {track.artist}
+                  </p>
+                </div>
+              </motion.button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Wrapped shortcut card */}
       {settings.monthlyWrappedReminder && (

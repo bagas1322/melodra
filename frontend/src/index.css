@@ -566,3 +566,64 @@ input[type="range"].melodra-range::-moz-range-thumb {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* ============================================================================
+   Style Concepts: Minimalis, Neo-Brutalism, Anime/Manga, Liquid Glass Cover
+   ============================================================================ */
+[data-style-concept="brutalist"] .melodra-glass,
+[data-style-concept="brutalist"] section > button,
+[data-style-concept="brutalist"] article {
+  border: 2.5px solid #111110 !important;
+  box-shadow: 4px 4px 0 #111110 !important;
+  border-radius: 12px !important;
+}
+
+[data-style-concept="manga"] body {
+  background-image: radial-gradient(rgba(128, 128, 128, 0.16) 1.2px, transparent 1.2px);
+  background-size: 14px 14px;
+}
+
+[data-style-concept="manga"] .melodra-glass {
+  border-width: 2px !important;
+  border-color: currentColor !important;
+}
+
+[data-style-concept="glass-cover"] .melodra-glass,
+[data-material="liquid"] .melodra-glass {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* ============================================================================
+   Mobile Landscape: move Floating Pill Button Bar to right vertical edge
+   ============================================================================ */
+@media (orientation: landscape) and (max-width: 1023px) {
+  .pb-mobile-nav {
+    padding-bottom: 1.5rem !important;
+    padding-right: calc(5.5rem + env(safe-area-inset-right, 0px)) !important;
+    padding-left: calc(1rem + env(safe-area-inset-left, 0px)) !important;
+  }
+
+  .mobile-pill-dock {
+    left: auto !important;
+    right: calc(0.75rem + env(safe-area-inset-right, 0px)) !important;
+    top: 50% !important;
+    bottom: auto !important;
+    transform: translateY(-50%) !important;
+    width: auto !important;
+    padding: 0 !important;
+  }
+
+  .mobile-pill-dock nav {
+    flex-direction: column !important;
+    width: 64px !important;
+    height: auto !important;
+    padding: 8px 6px !important;
+    gap: 6px !important;
+  }
+
+  .mobile-pill-dock .liquid-lens-active,
+  .mobile-pill-dock .active-glass-pill {
+    display: none !important;
+  }
+}
