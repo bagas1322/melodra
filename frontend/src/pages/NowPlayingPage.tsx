@@ -260,19 +260,19 @@ export const NowPlayingPage: React.FC = () => {
     }
     return (
       <div
-        className={compact ? "space-y-5" : "space-y-6"}
-        style={{ paddingTop: "16%", paddingBottom: "42%" }}
+        className={compact ? "space-y-4" : "space-y-5"}
+        style={{ paddingTop: "32vh", paddingBottom: "45vh" }}
       >
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
-          const dist = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
+          const isPast = lyrics.synced && idx < activeLyricIndex;
           const isLightSurface =
             settings.theme === "warm-paper" ||
             settings.theme === "pure-mist" ||
             settings.theme === "matcha-paper" ||
             settings.theme === "blush-stone";
           const fillActiveColor = isLightSurface ? "#111110" : "#FFFFFF";
-          const fillDimColor = isLightSurface ? "rgba(17,17,16,0.28)" : "rgba(255,255,255,0.34)";
+          const fillDimColor = isLightSurface ? "rgba(17,17,16,0.32)" : "rgba(255,255,255,0.38)";
 
           const nextLineTime =
             lyrics.synced && idx + 1 < lyrics.lines.length
@@ -283,18 +283,16 @@ export const NowPlayingPage: React.FC = () => {
           const lineDur = Math.max(1.0, Math.min(14, nextLineTime - line.time));
           const elapsedInLine = Math.max(0, Math.min(lineDur, currentTime - line.time));
 
-          // Authentic Apple Music depth hierarchy: sharp active + progressive blur/fade
+          // 3-tier contrast: past (0.40), active (1.0), upcoming (0.80)
           const opacityVal = !lyrics.synced
             ? 0.9
             : isActive
               ? 1
-              : dist === 1
-                ? 0.42
-                : dist === 2
-                  ? 0.25
-                  : 0.14;
-          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.8, dist * 1.2);
-          const scaleVal = isActive ? 1.02 : 0.98;
+              : isPast
+                ? 0.4
+                : 0.8;
+          const blurPx = 0;
+          const scaleVal = isActive ? 1.03 : 1;
           return (
             <button
               key={`${idx}-${line.time}`}
@@ -336,10 +334,10 @@ export const NowPlayingPage: React.FC = () => {
                   lyricPressTimerRef.current = null;
                 }
               }}
-              className={`block w-full text-left font-display font-bold leading-[1.2] tracking-[-0.02em] origin-left cursor-pointer hover:opacity-90 transition-opacity duration-200 ${
+              className={`block w-full text-left font-display font-bold leading-[1.22] tracking-[-0.018em] origin-left cursor-pointer hover:underline hover:opacity-100 transition-opacity duration-200 ${
                 isActive
-                  ? "lyric-fill-active text-[1.65rem] sm:text-[2.15rem] my-2"
-                  : "text-[1.4rem] sm:text-[1.8rem]"
+                  ? "lyric-fill-active text-[1.65rem] sm:text-[2.1rem] my-2"
+                  : "text-[1.35rem] sm:text-[1.7rem]"
               }`}
               style={
                 isActive
@@ -592,14 +590,35 @@ export const NowPlayingPage: React.FC = () => {
               {mediaMode === "video" ? (
                 renderMutedVideo()
               ) : mediaMode === "lyrics" ? (
-                <div
-                  className="w-full h-full overflow-y-auto no-scrollbar px-2"
-                  style={{
-                    maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
-                    WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
-                  }}
-                >
-                  {renderLyricsList(true)}
+                <div className="relative w-full h-full">
+                  <div
+                    ref={desktopLyricsRef}
+                    onWheel={handleDesktopScrollIntent}
+                    onTouchMove={handleDesktopScrollIntent}
+                    className="relative w-full h-full overflow-y-auto no-scrollbar px-2"
+                    style={{
+                      background: "transparent",
+                      maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                      WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                    }}
+                  >
+                    {renderLyricsList(true, "desktop")}
+                  </div>
+                  <AnimatePresence>
+                    {isDesktopUserScrolling && lyrics?.synced && (
+                      <motion.button
+                        type="button"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 8 }}
+                        onClick={() => resumeDesktopLyrics()}
+                        className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full text-xs font-bold shadow-lg cursor-pointer"
+                        style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                      >
+                        ↓ {isId ? "Kembali ke Lirik" : "Back to Lyrics"}
+                      </motion.button>
+                    )}
+                  </AnimatePresence>
                 </div>
               ) : (
                 <img
@@ -763,7 +782,7 @@ export const NowPlayingPage: React.FC = () => {
                 ref={desktopLyricsRef}
                 onWheel={handleDesktopScrollIntent}
                 onTouchMove={handleDesktopScrollIntent}
-                className="relative w-full h-full overflow-y-auto no-scrollbar px-4 py-16"
+                className="relative w-full h-full overflow-y-auto no-scrollbar px-4 py-0"
                 style={{
                   background: "transparent",
                   maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
