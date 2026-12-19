@@ -62,8 +62,8 @@ def _get_cookies_file() -> str | None:
 
 def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any] | None:
     fmt = QUALITY_FORMAT_MAP.get(quality, QUALITY_FORMAT_MAP["standard"])
-    # Default yt-dlp client works reliably without forcing android/web client mismatch.
-    opts: dict[str, Any] = {
+    cookies_file = _get_cookies_file()
+    base_opts: dict[str, Any] = {
         "format": fmt,
         "quiet": True,
         "no_warnings": True,
@@ -76,44 +76,70 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
         "cachedir": False,
         "nocheckcertificate": True,
     }
-    cookies_file = _get_cookies_file()
+
+    # Try multiple client profiles so cloud Linux containers without a JS runtime still return full audio.
+    profiles: list[dict[str, Any]] = []
     if cookies_file:
-        opts["cookiefile"] = cookies_file
-    try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(f"ytsearch1:{query}", download=False)
-            if not info:
-                return None
-            entries = info.get("entries")
-            entry = entries[0] if entries else info
-            if not entry or not entry.get("url"):
-                return None
-            ext = str(entry.get("ext") or "webm")
-            mime = "audio/webm" if ext == "webm" else ("video/mp4" if quality == "mp4" else "audio/mp4")
-            item_id = str(entry.get("id", ""))
-            result = {
-                "id": item_id,
-                "cacheKey": f"{item_id}_{quality}",
-                "title": entry.get("title", ""),
-                "channel": entry.get("uploader") or entry.get("channel") or "",
-                "duration": entry.get("duration") or 0,
-                "url": entry.get("url"),
-                "ext": ext,
-                "mime": mime,
-                "abr": entry.get("abr") or 0,
-                "http_headers": entry.get("http_headers") or {},
-                "thumbnail": entry.get("thumbnail") or "",
-                "webpage_url": entry.get("webpage_url") or "",
-                "quality": quality,
+        profiles.append({**base_opts, "cookiefile": cookies_file})
+        profiles.append(
+            {
+                **base_opts,
+                "cookiefile": cookies_file,
+                "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
+                "format": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best",
             }
-            if item_id:
-                _by_id_cache.set(result["cacheKey"], result)
-            return result
-    except Exception as exc:
-        global _last_ytdlp_error
-        _last_ytdlp_error = str(exc)[:400]
-        logger.warning("yt-dlp audio extraction failed for %r (%s): %s", query, quality, exc)
-        raise RuntimeError(f"yt-dlp extraction failed: {exc}") from exc
+        )
+    profiles.append(
+        {
+            **base_opts,
+            "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
+            "format": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best",
+        }
+    )
+    if not cookies_file:
+        profiles.insert(0, base_opts)
+
+    last_exc: Exception | None = None
+    for opts in profiles:
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(f"ytsearch1:{query}", download=False)
+                if not info:
+                    continue
+                entries = info.get("entries")
+                entry = entries[0] if entries else info
+                if not entry or not entry.get("url"):
+                    continue
+                ext = str(entry.get("ext") or "webm")
+                mime = "audio/webm" if ext == "webm" else ("video/mp4" if quality == "mp4" else "audio/mp4")
+                item_id = str(entry.get("id", ""))
+                result = {
+                    "id": item_id,
+                    "cacheKey": f"{item_id}_{quality}",
+                    "title": entry.get("title", ""),
+                    "channel": entry.get("uploader") or entry.get("channel") or "",
+                    "duration": entry.get("duration") or 0,
+                    "url": entry.get("url"),
+                    "ext": ext,
+                    "mime": mime,
+                    "abr": entry.get("abr") or 0,
+                    "http_headers": entry.get("http_headers") or {},
+                    "thumbnail": entry.get("thumbnail") or "",
+                    "webpage_url": entry.get("webpage_url") or "",
+                    "quality": quality,
+                }
+                if item_id:
+                    _by_id_cache.set(result["cacheKey"], result)
+                return result
+        except Exception as exc:
+            last_exc = exc
+            global _last_ytdlp_error
+            _last_ytdlp_error = str(exc)[:400]
+            logger.warning("yt-dlp profile failed for %r (%s): %s", query, quality, exc)
+
+    if last_exc:
+        raise RuntimeError(f"yt-dlp extraction failed: {last_exc}") from last_exc
+    return None
 
 
 def _extract_muted_video_sync(query: str) -> dict[str, Any] | None:
