@@ -157,6 +157,25 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const activePlaybackSourceRef = useRef<"audio" | "iframe">("audio");
   const lastRecordedTrackIdRef = useRef<string | null>(null);
   const listenedSecondsRef = useRef(0);
+  const currentTrackRef = useRef<Track | null>(null);
+  const cappedEndTrackIdRef = useRef<string | null>(null);
+  currentTrackRef.current = currentTrack;
+
+  useEffect(() => {
+    cappedEndTrackIdRef.current = null;
+  }, [currentTrack?.id]);
+
+  /**
+   * Mencegah durasi membengkak (mis. lagu 5 menit terbaca 10 menit karena VBR header / silent tail).
+   * Jika durasi stream > durasi katalog + 25 detik, tetap kunci ke durasi katalog asli.
+   */
+  const resolveSafeDuration = useCallback((reported: number, catalogDuration: number): number => {
+    const rep = Number.isFinite(reported) && reported > 0 ? reported : 0;
+    const cat = Number.isFinite(catalogDuration) && catalogDuration > 0 ? catalogDuration : 0;
+    if (cat > 0 && rep > cat + 25) return cat;
+    if (cat > 0 && rep > cat * 1.25) return cat;
+    return rep || cat;
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -615,10 +634,39 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     youtubeIframeEngine.subscribe({
       onTimeUpdate: (time, total) => {
         if (activePlaybackSourceRef.current !== "iframe") return;
-        setCurrentTime(time);
-        if (Number.isFinite(total) && total > 0) {
-          setDuration(total);
-          audioEngine.setMediaPositionState(total, time);
+        const track = currentTrackRef.current;
+        const catDur = track?.duration || 0;
+        const safeTotal = resolveSafeDuration(total, catDur);
+        setCurrentTime(Math.min(time, safeTotal > 0 ? safeTotal : time));
+        if (safeTotal > 0) {
+          setDuration(safeTotal);
+          audioEngine.setMediaPositionState(safeTotal, Math.min(time, safeTotal));
+        }
+        // Auto-advance past inflated/silent tails when stream is much longer than real track duration
+        if (
+          track &&
+          catDur > 30 &&
+          Number.isFinite(total) &&
+          total > catDur + 25 &&
+          time >= catDur + 2 &&
+          cappedEndTrackIdRef.current !== track.id
+        ) {
+          cappedEndTrackIdRef.current = track.id;
+          if (sleepTimer.mode === "end-of-track") {
+            youtubeIframeEngine.stop();
+            setIsPlaying(false);
+            setSleepTimerState({ mode: "off", endsAt: null });
+            showToast(settings.language === "id" ? "Sleep timer selesai" : "Sleep timer finished");
+          } else if (repeat === "one") {
+            cappedEndTrackIdRef.current = null;
+            youtubeIframeEngine.seek(0);
+            youtubeIframeEngine.play();
+          } else if (settings.autoplay) {
+            playNext();
+          } else {
+            youtubeIframeEngine.stop();
+            setIsPlaying(false);
+          }
         }
       },
       onPlay: () => {
@@ -668,10 +716,39 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const el = audioEngine.element;
     const onTimeUpdate = () => {
       if (activePlaybackSourceRef.current !== "audio") return;
-      setCurrentTime(el.currentTime);
-      if (Number.isFinite(el.duration) && el.duration > 0) {
-        setDuration(el.duration);
-        audioEngine.setMediaPositionState(el.duration, el.currentTime);
+      const track = currentTrackRef.current;
+      const catDur = track?.duration || 0;
+      const safeTotal = resolveSafeDuration(el.duration, catDur);
+      setCurrentTime(Math.min(el.currentTime, safeTotal > 0 ? safeTotal : el.currentTime));
+      if (safeTotal > 0) {
+        setDuration(safeTotal);
+        audioEngine.setMediaPositionState(safeTotal, Math.min(el.currentTime, safeTotal));
+      }
+      // Auto-advance past inflated/silent tails when stream is much longer than real track duration
+      if (
+        track &&
+        catDur > 30 &&
+        Number.isFinite(el.duration) &&
+        el.duration > catDur + 25 &&
+        el.currentTime >= catDur + 2 &&
+        cappedEndTrackIdRef.current !== track.id
+      ) {
+        cappedEndTrackIdRef.current = track.id;
+        if (sleepTimer.mode === "end-of-track") {
+          audioEngine.pause();
+          setIsPlaying(false);
+          setSleepTimerState({ mode: "off", endsAt: null });
+          showToast(settings.language === "id" ? "Sleep timer selesai" : "Sleep timer finished");
+        } else if (repeat === "one") {
+          cappedEndTrackIdRef.current = null;
+          audioEngine.seek(0);
+          void audioEngine.play().catch(() => {});
+        } else if (settings.autoplay) {
+          playNext();
+        } else {
+          audioEngine.pause();
+          setIsPlaying(false);
+        }
       }
     };
     const onPlay = () => {
