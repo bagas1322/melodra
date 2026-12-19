@@ -1,7 +1,9 @@
 import asyncio
 import logging
+import os
 from typing import Any
 
+import httpx
 import yt_dlp
 
 from cache import TTLCache, make_key
@@ -39,6 +41,9 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
         "retries": 2,
         "nocheckcertificate": True,
     }
+    cookies_file = (os.getenv("YTDLP_COOKIES_FILE") or "").strip()
+    if cookies_file and os.path.exists(cookies_file):
+        opts["cookiefile"] = cookies_file
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(f"ytsearch1:{query}", download=False)
@@ -110,11 +115,53 @@ def _extract_muted_video_sync(query: str) -> dict[str, Any] | None:
         raise RuntimeError(f"yt-dlp video extraction failed: {exc}") from exc
 
 
-async def resolve_audio_stream(title: str, artist: str, quality: str = "standard") -> dict[str, Any] | None:
+async def _fallback_preview(title: str, artist: str) -> dict[str, Any] | None:
+    query = f"{artist} {title}".strip()
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        try:
+            resp = await client.get(
+                "https://itunes.apple.com/search",
+                params={"term": query, "media": "music", "entity": "song", "limit": 1},
+            )
+            if resp.status_code == 200:
+                results = resp.json().get("results") or []
+                if results and results[0].get("previewUrl"):
+                    item = results[0]
+                    preview_url = str(item["previewUrl"])
+                    cache_key = f"prev_{item.get('trackId', 'it')}"
+                    entry = {
+                        "id": str(item.get("trackId", "")),
+                        "cacheKey": cache_key,
+                        "title": item.get("trackName") or title,
+                        "channel": item.get("artistName") or artist,
+                        "duration": 30,
+                        "url": preview_url,
+                        "ext": "m4a",
+                        "mime": "audio/mp4",
+                        "abr": 128,
+                        "http_headers": {},
+                        "thumbnail": "",
+                        "webpage_url": "",
+                        "isPreview": True,
+                    }
+                    _by_id_cache.set(cache_key, entry)
+                    return entry
+        except httpx.HTTPError:
+            pass
+    return None
+
+
+async def resolve_audio_stream(
+    title: str,
+    artist: str,
+    quality: str = "standard",
+    fresh: bool = False,
+) -> dict[str, Any] | None:
     key = make_key("audio_v2", artist, title, quality)
-    cached = _stream_cache.get(key)
-    if cached:
-        return cached
+    if not fresh:
+        cached = _stream_cache.get(key)
+        if cached:
+            return cached
     candidates = [
         f"{artist} {title} official audio".strip(),
         f"{title} {artist} audio".strip(),
@@ -124,11 +171,14 @@ async def resolve_audio_stream(title: str, artist: str, quality: str = "standard
         try:
             result = await asyncio.to_thread(_extract_audio_sync, query, quality)
             if result:
+                result["isPreview"] = False
                 _stream_cache.set(key, result)
                 return result
         except RuntimeError as exc:
             logger.warning("Audio fallback failed for query %r: %s", query, exc)
-    return None
+
+    # Last-resort fallback so playback still produces audio if yt-dlp is blocked/rate-limited.
+    return await _fallback_preview(title, artist)
 
 
 async def resolve_video_stream(title: str, artist: str) -> dict[str, Any] | None:

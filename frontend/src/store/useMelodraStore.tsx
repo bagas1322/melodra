@@ -200,16 +200,23 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (playRequestIdRef.current === reqId) setIsLoadingLyrics(false);
         });
 
-      const tryLoad = async (qualityOverride?: "m4a"): Promise<void> => {
+      const tryLoad = async (qualityOverride?: "m4a", fresh = false): Promise<void> => {
         const { streamUrl, meta } = await fetchAudioStream(
           track,
-          qualityOverride || settings.streamQuality
+          qualityOverride || settings.streamQuality,
+          fresh
         );
         if (playRequestIdRef.current !== reqId) return;
         if (meta.duration && !track.duration) {
           setDuration(meta.duration);
         }
-        if (
+        if (meta.isPreview) {
+          showToast(
+            settings.language === "id"
+              ? "Stream penuh sedang dibatasi, memutar preview sementara"
+              : "Full stream unavailable, playing preview fallback"
+          );
+        } else if (
           (settings.streamQuality === "atmos" ||
             settings.streamQuality === "hi_res" ||
             settings.streamQuality === "cd") &&
@@ -235,10 +242,10 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
         try {
           await tryLoad();
         } catch (firstErr) {
-          console.warn("[Melodra stream retry]", firstErr);
+          console.warn("[Melodra stream retry fresh m4a]", firstErr);
           if (playRequestIdRef.current !== reqId) return;
-          // Retry with explicit m4a fallback if the browser rejected the default webm/opus container.
-          await tryLoad("m4a");
+          // Force fresh re-extraction (handles 404 after server restart/sleep) with m4a container fallback.
+          await tryLoad("m4a", true);
         }
       } catch (err) {
         if (playRequestIdRef.current !== reqId) return;

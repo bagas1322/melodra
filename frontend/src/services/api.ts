@@ -63,17 +63,20 @@ export interface StreamResponse {
   mime?: string;
   abr: number;
   webpage_url: string;
+  isPreview?: boolean;
 }
 
 export async function fetchAudioStream(
   track: Track,
-  quality: StreamQuality | "m4a"
+  quality: StreamQuality | "m4a",
+  fresh = false
 ): Promise<{ streamUrl: string; meta: StreamResponse }> {
   const params = new URLSearchParams({
     title: track.title,
     artist: track.artist,
     quality,
   });
+  if (fresh) params.set("fresh", "1");
   const meta = await getJson<StreamResponse>(`/stream?${params.toString()}`);
   // Prefer short cached key route (/api/audio/<key>) over a 1.4KB signed query string.
   const proxyUrl = meta.cacheKey
