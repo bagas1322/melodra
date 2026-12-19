@@ -13,7 +13,11 @@ interface InstallContextValue {
   isIOS: boolean;
   isAndroid: boolean;
   isWindows: boolean;
+  updateAvailable: boolean;
+  isCheckingUpdate: boolean;
   promptInstall: () => Promise<"accepted" | "dismissed" | "unavailable">;
+  checkForUpdate: () => Promise<boolean>;
+  applyUpdateAndRefresh: () => Promise<void>;
 }
 
 const InstallContext = createContext<InstallContextValue | null>(null);
@@ -42,7 +46,80 @@ function detectPlatform() {
 export const InstallProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(() => detectStandalone());
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const platform = useMemo(() => detectPlatform(), []);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    let activeReg: ServiceWorkerRegistration | null = null;
+    const onUpdateFound = () => {
+      const installing = activeReg?.installing;
+      if (!installing) return;
+      installing.addEventListener("statechange", () => {
+        if (installing.state === "installed" && navigator.serviceWorker.controller) {
+          setUpdateAvailable(true);
+        }
+      });
+    };
+
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => {
+        if (!reg) return;
+        activeReg = reg;
+        if (reg.waiting) setUpdateAvailable(true);
+        reg.addEventListener("updatefound", onUpdateFound);
+      })
+      .catch(() => {
+        // Ignore in unsupported browsers.
+      });
+
+    return () => {
+      activeReg?.removeEventListener("updatefound", onUpdateFound);
+    };
+  }, []);
+
+  const checkForUpdate = useCallback(async (): Promise<boolean> => {
+    setIsCheckingUpdate(true);
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update();
+          if (reg.waiting || reg.installing) {
+            setUpdateAvailable(true);
+            return true;
+          }
+        }
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  }, []);
+
+  const applyUpdateAndRefresh = useCallback(async (): Promise<void> => {
+    setIsCheckingUpdate(true);
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg?.waiting) {
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        }
+      }
+      if (typeof caches !== "undefined") {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith("melodra-shell-")).map((k) => caches.delete(k)));
+      }
+    } catch {
+      // Proceed to reload regardless.
+    } finally {
+      window.location.reload();
+    }
+  }, []);
 
   useEffect(() => {
     const handleBeforeInstall = (event: Event) => {
@@ -90,9 +167,22 @@ export const InstallProvider: React.FC<{ children: React.ReactNode }> = ({ child
       isIOS: platform.isIOS,
       isAndroid: platform.isAndroid,
       isWindows: platform.isWindows,
+      updateAvailable,
+      isCheckingUpdate,
       promptInstall,
+      checkForUpdate,
+      applyUpdateAndRefresh,
     }),
-    [deferredPrompt, isInstalled, platform, promptInstall]
+    [
+      deferredPrompt,
+      isInstalled,
+      platform,
+      updateAvailable,
+      isCheckingUpdate,
+      promptInstall,
+      checkForUpdate,
+      applyUpdateAndRefresh,
+    ]
   );
 
   return <InstallContext.Provider value={value}>{children}</InstallContext.Provider>;

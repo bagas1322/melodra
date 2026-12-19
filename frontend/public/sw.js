@@ -1,5 +1,11 @@
-const CACHE_NAME = "melodra-shell-v1";
+const CACHE_NAME = "melodra-shell-v2";
 const SHELL_ASSETS = ["/", "/home", "/manifest.webmanifest", "/icon.svg"];
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

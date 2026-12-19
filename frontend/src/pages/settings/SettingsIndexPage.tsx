@@ -12,6 +12,7 @@ import {
   LogOut,
   Palette,
   PlusSquare,
+  RefreshCw,
   Share,
   Share2,
   Smartphone,
@@ -29,7 +30,34 @@ export const SettingsIndexPage: React.FC = () => {
   const navigate = useNavigate();
   const { settings, showToast } = useMelodra();
   const { isAuthenticated, user, provider, logout } = useAuth();
-  const { canInstall, isInstalled, isIOS, isAndroid, isWindows, promptInstall } = useInstallPrompt();
+  const {
+    canInstall,
+    isInstalled,
+    isIOS,
+    isAndroid,
+    isWindows,
+    updateAvailable,
+    isCheckingUpdate,
+    promptInstall,
+    checkForUpdate,
+    applyUpdateAndRefresh,
+  } = useInstallPrompt();
+
+  const handleUpdateClick = async () => {
+    if (updateAvailable) {
+      showToast(isId ? "Memuat ulang ke versi terbaru..." : "Reloading to latest version...");
+      await applyUpdateAndRefresh();
+      return;
+    }
+    const found = await checkForUpdate();
+    if (found) {
+      showToast(isId ? "Update baru ditemukan! Memuat ulang..." : "New update found! Reloading...");
+      await applyUpdateAndRefresh();
+    } else {
+      showToast(isId ? "Sudah versi terbaru — memuat ulang..." : "Up to date — refreshing...");
+      await applyUpdateAndRefresh();
+    }
+  };
   const isId = settings.language === "id";
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [installSheetOpen, setInstallSheetOpen] = useState(false);
@@ -143,6 +171,19 @@ export const SettingsIndexPage: React.FC = () => {
           isInstall: true,
         },
         {
+          path: "__update__",
+          title: isId ? "Pembaruan & Muat Ulang" : "Updates & Refresh",
+          desc: updateAvailable
+            ? isId
+              ? "Versi baru tersedia — ketuk untuk memperbarui"
+              : "New version available — tap to update"
+            : isId
+              ? "Cek pembaruan dan segarkan aplikasi"
+              : "Check for updates and refresh app",
+          Icon: RefreshCw,
+          isUpdate: true,
+        },
+        {
           path: "/settings/about",
           title: isId ? "Tentang Melodra" : "About Melodra",
           desc: isId ? "Versi, status offline PWA, dan info layanan" : "Version, PWA offline status, and stack info",
@@ -210,31 +251,54 @@ export const SettingsIndexPage: React.FC = () => {
               className="rounded-2xl divide-y"
               style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
             >
-              {group.items.map(({ path, title, desc, Icon, isInstall }: {
+              {group.items.map(({ path, title, desc, Icon, isInstall, isUpdate }: {
                 path: string;
                 title: string;
                 desc: string;
                 Icon: React.ElementType;
                 isInstall?: boolean;
+                isUpdate?: boolean;
               }) => (
                 <button
                   key={path}
                   type="button"
-                  onClick={() => (isInstall ? void handleInstallClick() : navigate(path))}
+                  onClick={() =>
+                    isInstall
+                      ? void handleInstallClick()
+                      : isUpdate
+                        ? void handleUpdateClick()
+                        : navigate(path)
+                  }
                   className="w-full py-3.5 px-4 flex items-center gap-3.5 text-left cursor-pointer transition-opacity hover:opacity-80 active:opacity-70"
                   style={{ borderColor: "var(--border)" }}
                 >
                   <Icon
                     size={19}
                     strokeWidth={1.7}
-                    className="shrink-0"
-                    style={{ color: isInstall && canInstall ? "var(--accent)" : "var(--text-secondary)" }}
+                    className={`shrink-0 ${isUpdate && isCheckingUpdate ? "animate-spin" : ""}`}
+                    style={{
+                      color:
+                        (isInstall && canInstall) || (isUpdate && updateAvailable)
+                          ? "var(--accent)"
+                          : "var(--text-secondary)",
+                    }}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
                         {title}
                       </p>
+                      {isUpdate && updateAvailable && (
+                        <span
+                          className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: "var(--accent)",
+                            color: "var(--accent-ink)",
+                          }}
+                        >
+                          {isId ? "Update Tersedia" : "Update Ready"}
+                        </span>
+                      )}
                       {isInstall && isInstalled && (
                         <span
                           className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full"
