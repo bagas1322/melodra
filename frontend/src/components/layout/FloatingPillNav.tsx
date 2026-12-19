@@ -129,20 +129,19 @@ export const FloatingPillNav: React.FC = () => {
                   <motion.button
                     key={path}
                     type="button"
-                    whileTap={{ scale: 0.92 }}
+                    whileTap={{ scale: 0.94 }}
                     onClick={() => navigate(path)}
                     aria-current={isActive ? "page" : undefined}
                     className="relative flex-1 min-w-[44px] h-12 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer"
                     style={{
-                      color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
+                      color: isActive ? "var(--pill-active-ink, var(--accent-ink))" : "var(--pill-inactive-ink, var(--text-secondary))",
                     }}
                   >
                     {isActive && (
                       <motion.span
                         layoutId="nav-active-pill"
-                        transition={{ type: "spring", stiffness: 380, damping: 30, mass: 0.8 }}
-                        className="absolute inset-0 rounded-full"
-                        style={{ backgroundColor: "var(--accent)" }}
+                        transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.85 }}
+                        className="absolute inset-0 rounded-full active-glass-pill"
                       />
                     )}
                     <span className="relative z-10 flex flex-col items-center gap-0.5">
@@ -173,7 +172,7 @@ export const FloatingPillNav: React.FC = () => {
                 style={{
                   backgroundColor: "var(--glass-bg, var(--surface))",
                   borderColor: "var(--border)",
-                  color: "var(--accent)",
+                  color: "var(--pill-active-ink, var(--accent))",
                   boxShadow: "0 10px 26px rgba(0, 0, 0, 0.32)",
                   backdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,
                   WebkitBackdropFilter: settings.materialStyle === "liquid" ? "blur(28px) saturate(180%)" : undefined,

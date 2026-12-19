@@ -11,6 +11,11 @@
   --text-secondary: #9a9891;
   --accent: #c84b31;
   --accent-ink: #f8f6f2;
+  --pill-active-bg: var(--accent);
+  --pill-active-ink: var(--accent-ink);
+  --pill-inactive-ink: var(--text-secondary);
+  --pill-active-border: transparent;
+  --pill-active-shadow: none;
   --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --text-scale: 1;
@@ -86,21 +91,46 @@
   --accent-ink: #f5f2eb;
 }
 
-/* Global Liquid Glass 27 token overrides (affects every card, input, button, chip, drawer & bar) */
-[data-material="liquid"] {
+/* Global Liquid Glass 27 token overrides — replaces solid orange accents with calm translucent glass */
+:root[data-material="liquid"] {
   --surface: rgba(16, 16, 18, 0.68);
   --surface-raised: rgba(28, 28, 32, 0.76);
   --glass-bg: rgba(16, 16, 18, 0.68);
   --border: rgba(255, 255, 255, 0.16);
+  --accent: #f5f5f7;
+  --accent-ink: #111110;
+  --pill-active-bg: rgba(255, 255, 255, 0.16);
+  --pill-active-ink: #ffffff;
+  --pill-inactive-ink: rgba(255, 255, 255, 0.55);
+  --pill-active-border: rgba(255, 255, 255, 0.28);
+  --pill-active-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.45), 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
-[data-theme="warm-paper"][data-material="liquid"],
-[data-theme="light-paper"][data-material="liquid"],
-[data-theme="pure-mist"][data-material="liquid"] {
+:root[data-theme="warm-paper"][data-material="liquid"],
+:root[data-theme="light-paper"][data-material="liquid"],
+:root[data-theme="pure-mist"][data-material="liquid"] {
   --surface: rgba(255, 255, 255, 0.68);
   --surface-raised: rgba(255, 255, 255, 0.82);
   --glass-bg: rgba(255, 255, 255, 0.68);
   --border: rgba(24, 24, 22, 0.12);
+  --accent: #18181b;
+  --accent-ink: #f8f8fa;
+  --pill-active-bg: rgba(255, 255, 255, 0.65);
+  --pill-active-ink: #111110;
+  --pill-inactive-ink: rgba(17, 17, 16, 0.52);
+  --pill-active-border: rgba(255, 255, 255, 0.78);
+  --pill-active-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.active-glass-pill {
+  background-color: var(--pill-active-bg, var(--accent));
+  border: 1px solid var(--pill-active-border, transparent);
+  box-shadow: var(--pill-active-shadow, none);
+}
+
+[data-material="liquid"] .active-glass-pill {
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 
 [data-font="sans"] {

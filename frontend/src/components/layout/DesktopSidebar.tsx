@@ -166,27 +166,30 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({ collapsed, onTog
               const isActive = location.pathname.startsWith(to);
               return (
                 <div key={to} className="relative group/nav">
-                  <NavLink
-                    to={to}
-                    aria-label={label}
-                    className={`relative flex items-center min-h-[42px] rounded-full text-sm font-medium transition-colors ${
-                      collapsed ? "justify-center w-11 h-11 mx-auto" : "gap-3 px-3 w-full"
-                    }`}
-                    style={{
-                      color: isActive ? "var(--accent-ink)" : "var(--text-secondary)",
-                    }}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="sidebar-active-pill"
-                        transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                        className="absolute inset-0 rounded-full"
-                        style={{ backgroundColor: "var(--accent)" }}
-                      />
-                    )}
-                    <Icon size={18} strokeWidth={1.85} className="relative z-10 shrink-0" />
-                    {!collapsed && <span className="relative z-10 truncate">{label}</span>}
-                  </NavLink>
+                  <motion.div whileTap={{ scale: 0.94 }}>
+                    <NavLink
+                      to={to}
+                      aria-label={label}
+                      className={`relative flex items-center min-h-[42px] rounded-full text-sm font-medium transition-colors ${
+                        collapsed ? "justify-center w-11 h-11 mx-auto" : "gap-3 px-3 w-full"
+                      }`}
+                      style={{
+                        color: isActive
+                          ? "var(--pill-active-ink, var(--accent-ink))"
+                          : "var(--pill-inactive-ink, var(--text-secondary))",
+                      }}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="sidebar-active-pill"
+                          transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.85 }}
+                          className="absolute inset-0 rounded-full active-glass-pill"
+                        />
+                      )}
+                      <Icon size={18} strokeWidth={1.85} className="relative z-10 shrink-0" />
+                      {!collapsed && <span className="relative z-10 truncate">{label}</span>}
+                    </NavLink>
+                  </motion.div>
 
                   {/* Smooth hover tooltip when collapsed */}
                   {collapsed && (
