@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Columns2, Disc3, Shirt, Square } from "lucide-react";
+import { Columns2, Disc3, Shirt, Square, Volume2, VolumeX } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { FORMAT_DURATION } from "../data/constants";
 import { useAutoScrollLyrics } from "../hooks/useAutoScrollLyrics";
 import { fetchVideoStream } from "../services/api";
+import { audioEngine } from "../services/audioEngine";
 import { useMelodra } from "../store/useMelodraStore";
 import { DesktopPlayerLayout } from "../types/music";
 import {
@@ -65,6 +66,19 @@ export const NowPlayingPage: React.FC = () => {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoLoading, setVideoLoading] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
+  const [volume, setVolume] = useState<number>(() =>
+    typeof audioEngine.element.volume === "number" ? audioEngine.element.volume : 1
+  );
+  const handleVolumeChange = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setVolume(clamped);
+    try {
+      audioEngine.element.volume = clamped;
+      audioEngine.element.muted = clamped === 0;
+    } catch {
+      // ignore
+    }
+  };
   const [isLandscape, setIsLandscape] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.matchMedia("(orientation: landscape)").matches : false
   );
@@ -266,13 +280,15 @@ export const NowPlayingPage: React.FC = () => {
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
           const isPast = lyrics.synced && idx < activeLyricIndex;
+          const forceWhiteLyrics = scope === "desktop";
           const isLightSurface =
-            settings.theme === "warm-paper" ||
-            settings.theme === "pure-mist" ||
-            settings.theme === "matcha-paper" ||
-            settings.theme === "blush-stone";
+            !forceWhiteLyrics &&
+            (settings.theme === "warm-paper" ||
+              settings.theme === "pure-mist" ||
+              settings.theme === "matcha-paper" ||
+              settings.theme === "blush-stone");
           const fillActiveColor = isLightSurface ? "#111110" : "#FFFFFF";
-          const fillDimColor = isLightSurface ? "rgba(17,17,16,0.32)" : "rgba(255,255,255,0.38)";
+          const fillDimColor = isLightSurface ? "rgba(17,17,16,0.32)" : "rgba(255,255,255,0.34)";
 
           const nextLineTime =
             lyrics.synced && idx + 1 < lyrics.lines.length
@@ -495,23 +511,17 @@ export const NowPlayingPage: React.FC = () => {
     <>
       {/* Desktop / Window Full-Screen Immersive Layout (>= 1024px, sidebar hidden) */}
       <div className="hidden lg:flex relative overflow-hidden flex-col min-h-dvh px-8 xl:px-14 py-6 w-full">
-        {/* Animated Apple Music–style blurred cover backdrop */}
+        {/* Liner-style ambient cover backdrop ('The cover becomes the background') */}
         {currentTrack.cover && (
-          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-neutral-950" aria-hidden="true">
             <motion.img
               src={currentTrack.cover}
               alt=""
-              animate={{ scale: [1.18, 1.32, 1.18], rotate: [0, 8, -6, 0] }}
-              transition={{ duration: 28, repeat: Infinity, ease: "easeInOut" }}
-              className="w-full h-full object-cover blur-[88px] opacity-35"
+              animate={{ scale: [1.5, 1.62, 1.5], rotate: [0, 6, -5, 0] }}
+              transition={{ duration: 32, repeat: Infinity, ease: "easeInOut" }}
+              className="w-full h-full object-cover blur-[100px] saturate-[160%] opacity-85"
             />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  "linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent) 0%, color-mix(in srgb, var(--bg) 78%, transparent) 100%)",
-              }}
-            />
+            <div className="absolute inset-0 bg-black/28" />
           </div>
         )}
         <header className="relative z-10 flex items-center justify-between gap-4 pb-6 shrink-0 max-w-6xl mx-auto w-full">
@@ -665,15 +675,15 @@ export const NowPlayingPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="relative z-10 flex-1 grid grid-cols-12 gap-8 xl:gap-12 items-center min-h-0 max-w-6xl mx-auto w-full">
-            {/* Left Media: Cover / Muted Video / Rotating Vinyl CD */}
-            <div className="col-span-6 flex flex-col items-center justify-center gap-6">
+          <div className="relative z-10 flex-1 grid grid-cols-12 gap-8 xl:gap-14 items-center min-h-0 max-w-6xl mx-auto w-full">
+            {/* Left Column (~42%): Centered rounded cover, title/artist, transport, mini volume slider */}
+            <div className="col-span-5 flex flex-col items-center justify-center gap-5">
               {mediaMode === "video" ? (
                 renderMutedVideo()
               ) : desktopLayout === "vinyl" ? (
                 <VinylCD cover={currentTrack.cover} title={currentTrack.title} isPlaying={isPlaying} />
               ) : (
-                <div className="w-full max-w-[390px] aspect-square rounded-2xl overflow-hidden shadow-2xl">
+                <div className="w-full max-w-[360px] aspect-square rounded-xl overflow-hidden shadow-2xl">
                   <img
                     src={currentTrack.cover}
                     alt={currentTrack.album || currentTrack.title}
@@ -682,35 +692,13 @@ export const NowPlayingPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="w-full max-w-[390px] space-y-4">
+              <div className="w-full max-w-[360px] space-y-4">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h1
-                      className="font-display text-2xl font-bold truncate"
-                      style={{
-                        color:
-                          settings.theme === "warm-paper" ||
-                          settings.theme === "pure-mist" ||
-                          settings.theme === "matcha-paper" ||
-                          settings.theme === "blush-stone"
-                            ? "#141413"
-                            : "#FFFFFF",
-                      }}
-                    >
+                  <div className="min-w-0 flex-1 text-center">
+                    <h1 className="font-display text-2xl font-bold truncate text-white">
                       {currentTrack.title}
                     </h1>
-                    <p
-                      className="text-sm font-medium truncate mt-0.5"
-                      style={{
-                        color:
-                          settings.theme === "warm-paper" ||
-                          settings.theme === "pure-mist" ||
-                          settings.theme === "matcha-paper" ||
-                          settings.theme === "blush-stone"
-                            ? "rgba(20,20,19,0.68)"
-                            : "rgba(255,255,255,0.72)",
-                      }}
-                    >
+                    <p className="text-sm font-medium truncate mt-0.5 text-white/75">
                       {currentTrack.artist}
                     </p>
                   </div>
@@ -718,75 +706,61 @@ export const NowPlayingPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => toggleLike(currentTrack)}
-                      className="w-10 h-10 rounded-full flex items-center justify-center cursor-pointer"
-                      style={{
-                        color: liked
-                          ? "var(--accent)"
-                          : settings.theme === "warm-paper" ||
-                              settings.theme === "pure-mist" ||
-                              settings.theme === "matcha-paper" ||
-                              settings.theme === "blush-stone"
-                            ? "#141413"
-                            : "#FFFFFF",
-                      }}
+                      className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+                      style={{ color: liked ? "var(--accent)" : "#FFFFFF" }}
                     >
-                      <HeartIcon size={20} filled={liked} />
+                      <HeartIcon size={19} filled={liked} />
                     </button>
                     <button
                       type="button"
                       onClick={() => setMenuOpen((o) => !o)}
-                      className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
-                      style={{
-                        borderColor:
-                          settings.theme === "warm-paper" ||
-                          settings.theme === "pure-mist" ||
-                          settings.theme === "matcha-paper" ||
-                          settings.theme === "blush-stone"
-                            ? "rgba(20,20,19,0.2)"
-                            : "rgba(255,255,255,0.22)",
-                        backgroundColor: "transparent",
-                        color:
-                          settings.theme === "warm-paper" ||
-                          settings.theme === "pure-mist" ||
-                          settings.theme === "matcha-paper" ||
-                          settings.theme === "blush-stone"
-                            ? "#141413"
-                            : "#FFFFFF",
-                      }}
+                      className="w-9 h-9 rounded-full border border-white/25 flex items-center justify-center cursor-pointer text-white bg-white/10"
                     >
-                      <MoreIcon size={18} />
+                      <MoreIcon size={17} />
                     </button>
                     <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
                   </div>
                 </div>
-                {renderTransport(
-                  settings.theme === "warm-paper" ||
-                    settings.theme === "pure-mist" ||
-                    settings.theme === "matcha-paper" ||
-                    settings.theme === "blush-stone"
-                    ? "#141413"
-                    : "#FFFFFF",
-                  settings.theme === "warm-paper" ||
-                    settings.theme === "pure-mist" ||
-                    settings.theme === "matcha-paper" ||
-                    settings.theme === "blush-stone"
-                    ? "rgba(20,20,19,0.68)"
-                    : "rgba(255,255,255,0.72)"
-                )}
+                {renderTransport("#FFFFFF", "rgba(255,255,255,0.72)")}
+
+                {/* Minimalist desktop volume slider */}
+                <div className="flex items-center gap-2.5 px-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleVolumeChange(volume === 0 ? 1 : 0)}
+                    aria-label={volume === 0 ? "Unmute" : "Mute"}
+                    className="text-white/75 hover:text-white cursor-pointer shrink-0"
+                  >
+                    {volume === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={volume}
+                    onChange={(e) => handleVolumeChange(Number(e.target.value))}
+                    aria-label="Volume"
+                    className="flex-1 h-1 appearance-none rounded-full cursor-pointer"
+                    style={{
+                      background: `linear-gradient(90deg, #FFFFFF ${Math.round(volume * 100)}%, rgba(255,255,255,0.25) ${Math.round(volume * 100)}%)`,
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Right Synced Lyrics — 100% seamless transparent with CSS mask-image fade */}
-            <div className="relative col-span-6 h-[72dvh]">
+            {/* Right Column (~58%): Seamless transparent Liner-style lyrics */}
+            <div className="relative col-span-7 h-[74dvh]">
               <div
                 ref={desktopLyricsRef}
                 onWheel={handleDesktopScrollIntent}
                 onTouchMove={handleDesktopScrollIntent}
-                className="relative w-full h-full overflow-y-auto no-scrollbar px-4 py-0"
+                className="relative w-full h-full overflow-y-auto no-scrollbar px-4 lg:px-10 py-0"
                 style={{
                   background: "transparent",
-                  maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
-                  WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
+                  maskImage: "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
+                  WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
                 }}
               >
                 {renderLyricsList(false, "desktop")}
