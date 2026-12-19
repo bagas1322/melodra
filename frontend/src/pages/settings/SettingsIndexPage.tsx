@@ -1,18 +1,25 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  Check,
   ChevronRight,
+  Copy,
   Database,
+  Download,
   Headphones,
   History,
   Info,
   LogOut,
   Palette,
+  PlusSquare,
+  Share,
   Share2,
+  Smartphone,
   Type,
   User,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { useInstallPrompt } from "../../context/InstallContext";
 import { useMelodra } from "../../store/useMelodraStore";
 import { OAuthLoginCard } from "../../components/auth/OAuthButtons";
 import { ModalSheet } from "../../components/common/ModalSheet";
@@ -22,8 +29,41 @@ export const SettingsIndexPage: React.FC = () => {
   const navigate = useNavigate();
   const { settings, showToast } = useMelodra();
   const { isAuthenticated, user, provider, logout } = useAuth();
+  const { canInstall, isInstalled, isIOS, isAndroid, isWindows, promptInstall } = useInstallPrompt();
   const isId = settings.language === "id";
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [installSheetOpen, setInstallSheetOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const handleInstallClick = async () => {
+    if (isInstalled) {
+      showToast(isId ? "Melodra sudah terpasang di perangkat ini" : "Melodra is already installed");
+      return;
+    }
+    if (isIOS) {
+      setInstallSheetOpen(true);
+      return;
+    }
+    if (canInstall) {
+      const outcome = await promptInstall();
+      if (outcome === "accepted") {
+        showToast(isId ? "Melodra berhasil dipasang" : "Melodra installed");
+      }
+      return;
+    }
+    setInstallSheetOpen(true);
+  };
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.origin);
+      setCopiedLink(true);
+      showToast(isId ? "Tautan disalin" : "Link copied");
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      showToast(isId ? "Gagal menyalin tautan" : "Could not copy link");
+    }
+  };
 
   const groups = [
     {
@@ -80,6 +120,27 @@ export const SettingsIndexPage: React.FC = () => {
           title: isId ? "Data & Cache" : "Data & Cache",
           desc: isId ? "Pengingat Wrapped & bersihkan cache" : "Wrapped reminder & clear cache",
           Icon: Database,
+        },
+        {
+          path: "__install__",
+          title: isId ? "Pasang / Download Aplikasi" : "Install / Download App",
+          desc: isInstalled
+            ? isId
+              ? "Berjalan dalam mode aplikasi mandiri"
+              : "Running in standalone app mode"
+            : isIOS
+              ? isId
+                ? "Panduan Tambah ke Layar Utama (iOS/Safari)"
+                : "Add to Home Screen guide (iOS/Safari)"
+              : isAndroid || isWindows
+                ? isId
+                  ? "Pasang Melodra untuk Android & Windows"
+                  : "Install Melodra for Android & Windows"
+                : isId
+                  ? "Pasang sebagai aplikasi di perangkat ini"
+                  : "Install as an app on this device",
+          Icon: isIOS ? Smartphone : Download,
+          isInstall: true,
         },
         {
           path: "/settings/about",
@@ -149,11 +210,17 @@ export const SettingsIndexPage: React.FC = () => {
               className="rounded-2xl divide-y"
               style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
             >
-              {group.items.map(({ path, title, desc, Icon }) => (
+              {group.items.map(({ path, title, desc, Icon, isInstall }: {
+                path: string;
+                title: string;
+                desc: string;
+                Icon: React.ElementType;
+                isInstall?: boolean;
+              }) => (
                 <button
                   key={path}
                   type="button"
-                  onClick={() => navigate(path)}
+                  onClick={() => (isInstall ? void handleInstallClick() : navigate(path))}
                   className="w-full py-3.5 px-4 flex items-center gap-3.5 text-left cursor-pointer transition-opacity hover:opacity-80 active:opacity-70"
                   style={{ borderColor: "var(--border)" }}
                 >
@@ -161,12 +228,36 @@ export const SettingsIndexPage: React.FC = () => {
                     size={19}
                     strokeWidth={1.7}
                     className="shrink-0"
-                    style={{ color: "var(--text-secondary)" }}
+                    style={{ color: isInstall && canInstall ? "var(--accent)" : "var(--text-secondary)" }}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
-                      {title}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
+                        {title}
+                      </p>
+                      {isInstall && isInstalled && (
+                        <span
+                          className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: "var(--surface-raised)",
+                            color: "var(--accent)",
+                          }}
+                        >
+                          {isId ? "Sudah Terpasang" : "Installed"}
+                        </span>
+                      )}
+                      {isInstall && canInstall && !isInstalled && (
+                        <span
+                          className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                          style={{
+                            backgroundColor: "var(--accent)",
+                            color: "var(--accent-ink)",
+                          }}
+                        >
+                          {isId ? "Siap" : "Ready"}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
                       {desc}
                     </p>
@@ -197,6 +288,107 @@ export const SettingsIndexPage: React.FC = () => {
           </button>
         </div>
       )}
+
+      <ModalSheet
+        open={installSheetOpen}
+        onClose={() => setInstallSheetOpen(false)}
+        title={
+          isIOS
+            ? isId
+              ? "Pasang di iPhone / iPad"
+              : "Install on iPhone / iPad"
+            : isId
+              ? "Pasang Melodra"
+              : "Install Melodra"
+        }
+      >
+        {isIOS ? (
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {isId
+                ? "Safari di iOS tidak mendukung tombol install otomatis. Ikuti 3 langkah singkat ini untuk memasang Melodra di layar utama:"
+                : "iOS Safari does not support automatic install prompts. Follow these 3 quick steps to add Melodra to your Home Screen:"}
+            </p>
+            <ol className="space-y-3">
+              {[
+                {
+                  num: "1",
+                  Icon: Share,
+                  text: isId
+                    ? "Ketuk ikon Bagikan (Share) di bilah bawah Safari."
+                    : "Tap the Share icon in Safari's bottom bar.",
+                },
+                {
+                  num: "2",
+                  Icon: PlusSquare,
+                  text: isId
+                    ? "Gulir ke bawah lalu pilih Tambah ke Layar Utama (Add to Home Screen)."
+                    : "Scroll down and choose Add to Home Screen.",
+                },
+                {
+                  num: "3",
+                  Icon: Check,
+                  text: isId
+                    ? "Ketuk Tambah di pojok kanan atas untuk memakai Melodra seperti aplikasi native."
+                    : "Tap Add in the top-right corner to launch Melodra like a native app.",
+                },
+              ].map((step) => (
+                <li
+                  key={step.num}
+                  className="flex items-start gap-3 p-3 rounded-xl border"
+                  style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}
+                >
+                  <span
+                    className="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 mt-0.5"
+                    style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                  >
+                    {step.num}
+                  </span>
+                  <p className="text-xs leading-relaxed flex-1" style={{ color: "var(--text-primary)" }}>
+                    {step.text}
+                  </p>
+                  <step.Icon size={16} className="shrink-0 mt-0.5" style={{ color: "var(--text-secondary)" }} />
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              onClick={() => setInstallSheetOpen(false)}
+              className="w-full min-h-[44px] rounded-xl text-sm font-semibold cursor-pointer"
+              style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+            >
+              {isId ? "Mengerti" : "Got it"}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {isId
+                ? "Browser ini belum memunculkan dialog install otomatis. Buka tautan Melodra di Google Chrome atau Microsoft Edge (Android / Windows), lalu pilih menu Install app / Tambahkan ke Dock di Safari Desktop."
+                : "This browser has not exposed an automatic install prompt yet. Open Melodra in Google Chrome or Microsoft Edge (Android / Windows), or use File → Add to Dock on Desktop Safari."}
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleCopyUrl()}
+                className="flex-1 min-h-[44px] rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+              >
+                {copiedLink ? <Check size={15} /> : <Copy size={15} />}
+                <span>{copiedLink ? (isId ? "Disalin" : "Copied") : isId ? "Salin Tautan" : "Copy Link"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInstallSheetOpen(false)}
+                className="flex-1 min-h-[44px] rounded-xl text-sm font-semibold cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+              >
+                {isId ? "Tutup" : "Close"}
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalSheet>
 
       <ModalSheet
         open={logoutConfirmOpen}

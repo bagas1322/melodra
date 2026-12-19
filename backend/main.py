@@ -1,9 +1,13 @@
+import asyncio
+
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 import httpx
+from pydantic import BaseModel
 
 from auth import router as auth_router
+from services.bg_remove import remove_background_sync
 from services.audio import (
     clear_audio_cache,
     get_cached_headers,
@@ -237,6 +241,24 @@ async def lyrics(
     duration: int = Query(0, ge=0),
 ) -> dict:
     return await fetch_lyrics(title=title, artist=artist, duration=duration)
+
+
+class RemoveBgBody(BaseModel):
+    image: str
+
+
+@app.post("/remove-bg")
+@app.post("/api/remove-bg")
+async def remove_bg(body: RemoveBgBody) -> dict[str, str]:
+    try:
+        cutout = await asyncio.to_thread(remove_background_sync, body.image)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Gagal memisahkan subjek: {exc}") from exc
+    return {"cutout": cutout}
 
 
 @app.delete("/cache")

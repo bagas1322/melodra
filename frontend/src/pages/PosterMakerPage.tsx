@@ -1,8 +1,9 @@
 import React, { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, Download, Shuffle } from "lucide-react";
+import { ChevronLeft, Download, Loader2, Shuffle, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { SHARE_RATIOS } from "../data/constants";
+import { removeImageBackground } from "../services/api";
 import { useMelodra } from "../store/useMelodraStore";
 import { ShareRatio, Track } from "../types/music";
 import { EmptyState } from "../components/common/StateViews";
@@ -34,6 +35,25 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function drawImageCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number
+): void {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const scale = Math.max(dw / iw, dh / ih);
+  const sw = dw / scale;
+  const sh = dh / scale;
+  const sx = (iw - sw) / 2;
+  const sy = (ih - sh) / 2;
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
 export const PosterMakerPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentTrack, queue, history, likes, settings, showToast } = useMelodra();
@@ -60,6 +80,9 @@ export const PosterMakerPage: React.FC = () => {
   const [bgColor, setBgColor] = useState("#111110");
   const [bgPhoto, setBgPhoto] = useState("");
   const [fgPhoto, setFgPhoto] = useState("");
+  const [cutoutSource, setCutoutSource] = useState("");
+  const [isRemovingBg, setIsRemovingBg] = useState(false);
+  const [cutoutError, setCutoutError] = useState<string | null>(null);
   const [cardDepth, setCardDepth] = useState<"front" | "behind">("front");
   const [bgDim, setBgDim] = useState(35);
   const [bgBlur, setBgBlur] = useState(4);
@@ -126,6 +149,36 @@ export const PosterMakerPage: React.FC = () => {
 
   const activeCard = cards[activeCardIdx];
 
+  const runAutoCutout = async (sourcePhoto: string) => {
+    if (!sourcePhoto || isRemovingBg) return;
+    if (fgPhoto && cutoutSource === sourcePhoto) return;
+    setIsRemovingBg(true);
+    setCutoutError(null);
+    try {
+      const cutout = await removeImageBackground(sourcePhoto);
+      setFgPhoto(cutout);
+      setCutoutSource(sourcePhoto);
+      showToast(isId ? "Subjek foto berhasil dipisahkan" : "Subject separated automatically");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setCutoutError(msg);
+      showToast(
+        isId
+          ? "Gagal memisahkan otomatis. Kamu bisa upload PNG manual."
+          : "Auto cutout unavailable. You can upload a PNG manually."
+      );
+    } finally {
+      setIsRemovingBg(false);
+    }
+  };
+
+  const handleDepthChange = (nextDepth: "front" | "behind") => {
+    setCardDepth(nextDepth);
+    if (nextDepth === "behind" && bgPhoto && cutoutSource !== bgPhoto) {
+      void runAutoCutout(bgPhoto);
+    }
+  };
+
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -143,7 +196,7 @@ export const PosterMakerPage: React.FC = () => {
         if (bgImg) {
           ctx.save();
           if (bgBlur > 0) ctx.filter = `blur(${bgBlur * 2}px)`;
-          ctx.drawImage(bgImg, -40, -40, spec.width + 80, spec.height + 80);
+          drawImageCover(ctx, bgImg, -40, -40, spec.width + 80, spec.height + 80);
           ctx.restore();
         }
       }
@@ -158,7 +211,7 @@ export const PosterMakerPage: React.FC = () => {
         if (!fgPhoto) return;
         const fgImg = await loadImg(fgPhoto);
         if (!fgImg) return;
-        ctx.drawImage(fgImg, 0, 0, spec.width, spec.height);
+        drawImageCover(ctx, fgImg, 0, 0, spec.width, spec.height);
       };
 
       if (cardDepth === "front") {
@@ -473,6 +526,25 @@ export const PosterMakerPage: React.FC = () => {
                   style={{ zIndex: 20 }}
                 />
               )}
+
+              {isRemovingBg && (
+                <div
+                  className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                  style={{ zIndex: 45, backgroundColor: "rgba(0,0,0,0.35)", backdropFilter: "blur(4px)" }}
+                >
+                  <div
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-semibold"
+                    style={{
+                      backgroundColor: "var(--surface)",
+                      borderColor: "var(--border)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <Loader2 size={14} className="animate-spin" style={{ color: "var(--accent)" }} />
+                    <span>{isId ? "Memisahkan subjek foto..." : "Separating subject..."}</span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -510,9 +582,12 @@ export const PosterMakerPage: React.FC = () => {
                         key={hex}
                         type="button"
                         onClick={() => {
-                          setBgPhoto("");
-                          setBgColor(hex);
-                        }}
+                        setBgPhoto("");
+                        setFgPhoto("");
+                        setCutoutSource("");
+                        setCutoutError(null);
+                        setBgColor(hex);
+                      }}
                         className="w-7 h-7 rounded-full border-2 cursor-pointer"
                         style={{ backgroundColor: hex, borderColor: !bgPhoto && bgColor === hex ? "var(--accent)" : "var(--border)" }}
                       />
@@ -528,7 +603,18 @@ export const PosterMakerPage: React.FC = () => {
                         const file = e.target.files?.[0];
                         if (!file) return;
                         const reader = new FileReader();
-                        reader.onload = () => typeof reader.result === "string" && setBgPhoto(reader.result);
+                        reader.onload = () => {
+                          if (typeof reader.result === "string") {
+                            const dataUrl = reader.result;
+                            setBgPhoto(dataUrl);
+                            setFgPhoto("");
+                            setCutoutSource("");
+                            setCutoutError(null);
+                            if (cardDepth === "behind") {
+                              void runAutoCutout(dataUrl);
+                            }
+                          }
+                        };
                         reader.readAsDataURL(file);
                       }}
                     />
@@ -551,7 +637,7 @@ export const PosterMakerPage: React.FC = () => {
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => setCardDepth(opt.id)}
+                          onClick={() => handleDepthChange(opt.id)}
                           className="px-2.5 min-h-[30px] rounded-md text-[11px] font-semibold cursor-pointer"
                           style={{
                             backgroundColor: cardDepth === opt.id ? "var(--accent)" : "transparent",
@@ -565,32 +651,73 @@ export const PosterMakerPage: React.FC = () => {
                   </div>
 
                   {cardDepth === "behind" && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                          {isId ? "Subjek PNG transparan" : "Transparent Subject PNG"}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] inline-flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
+                          {isRemovingBg ? (
+                            <>
+                              <Loader2 size={12} className="animate-spin" style={{ color: "var(--accent)" }} />
+                              {isId ? "Memisahkan subjek foto..." : "Separating subject..."}
+                            </>
+                          ) : fgPhoto ? (
+                            <>
+                              <Sparkles size={12} style={{ color: "var(--accent)" }} />
+                              {isId ? "Subjek otomatis siap" : "Auto cutout ready"}
+                            </>
+                          ) : (
+                            isId ? "Auto cutout subjek" : "Auto subject cutout"
+                          )}
                         </span>
-                        <label className="px-2.5 min-h-[30px] inline-flex items-center rounded-md border text-[11px] font-medium cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}>
-                          {fgPhoto ? (isId ? "Ganti PNG" : "Change PNG") : isId ? "Upload PNG" : "Upload PNG"}
-                          <input
-                            type="file"
-                            accept="image/png,image/webp"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              const reader = new FileReader();
-                              reader.onload = () => typeof reader.result === "string" && setFgPhoto(reader.result);
-                              reader.readAsDataURL(file);
-                            }}
-                          />
-                        </label>
+                        <div className="flex items-center gap-1.5">
+                          {bgPhoto && !isRemovingBg && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCutoutSource("");
+                                void runAutoCutout(bgPhoto);
+                              }}
+                              className="px-2.5 min-h-[30px] inline-flex items-center gap-1 rounded-md border text-[11px] font-semibold cursor-pointer"
+                              style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
+                            >
+                              <Sparkles size={11} />
+                              <span>{fgPhoto ? (isId ? "Pisah Ulang" : "Re-cut") : isId ? "Pisah Otomatis" : "Auto Cutout"}</span>
+                            </button>
+                          )}
+                          <label className="px-2.5 min-h-[30px] inline-flex items-center rounded-md border text-[11px] font-medium cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}>
+                            {isId ? "Upload PNG manual" : "Manual PNG"}
+                            <input
+                              type="file"
+                              accept="image/png,image/webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = () => {
+                                  if (typeof reader.result === "string") {
+                                    setFgPhoto(reader.result);
+                                    setCutoutSource(bgPhoto || "manual");
+                                    setCutoutError(null);
+                                  }
+                                };
+                                reader.readAsDataURL(file);
+                              }}
+                            />
+                          </label>
+                        </div>
                       </div>
-                      {!fgPhoto && (
+                      {cutoutError && (
                         <p className="text-[11px] leading-snug" style={{ color: "var(--accent)" }}>
                           {isId
-                            ? "Upload foto subjek PNG transparan agar kartu tertutup rapi di belakang orang."
-                            : "Upload a transparent PNG subject cutout so cards sit cleanly behind the person."}
+                            ? `Auto cutout gagal (${cutoutError}). Coba upload PNG manual sebagai cadangan.`
+                            : `Auto cutout failed (${cutoutError}). You can upload a manual PNG as backup.`}
+                        </p>
+                      )}
+                      {!bgPhoto && !fgPhoto && (
+                        <p className="text-[11px] leading-snug" style={{ color: "var(--text-secondary)" }}>
+                          {isId
+                            ? "Upload foto dulu untuk memisahkan subjek otomatis di depan kartu."
+                            : "Upload a photo first to automatically separate the subject in front of the cards."}
                         </p>
                       )}
                     </div>

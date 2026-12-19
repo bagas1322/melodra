@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { AnimatePresence, MotionConfig } from "framer-motion";
 import { MelodraProvider } from "./store/useMelodraStore";
 import { AuthProvider } from "./context/AuthContext";
+import { InstallProvider } from "./context/InstallContext";
 import { AppShell } from "./components/layout/AppShell";
 import { HomePage } from "./pages/HomePage";
 import { SearchPage } from "./pages/SearchPage";
@@ -66,15 +67,17 @@ const AnimatedRoutes: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <MotionConfig reducedMotion="user">
-      <AuthProvider>
-        <MelodraProvider>
-          <BrowserRouter>
-            <AppShell>
-              <AnimatedRoutes />
-            </AppShell>
-          </BrowserRouter>
-        </MelodraProvider>
-      </AuthProvider>
+      <InstallProvider>
+        <AuthProvider>
+          <MelodraProvider>
+            <BrowserRouter>
+              <AppShell>
+                <AnimatedRoutes />
+              </AppShell>
+            </BrowserRouter>
+          </MelodraProvider>
+        </AuthProvider>
+      </InstallProvider>
     </MotionConfig>
   );
 };
