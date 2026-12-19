@@ -8,9 +8,9 @@ const CREATOR_CONFIG = {
   name: "Melodra Developer",
   role: "Creator & Full Stack Developer",
   avatarInitials: "MD",
-  github: "https://github.com/your-username",
-  instagram: "https://instagram.com/your-username",
-  tiktok: "https://tiktok.com/@your-username",
+  github: "https://github.com/rajibjugi02-ctrl",
+  instagram: "https://www.instagram.com/zaestraa/",
+  tiktok: "https://www.tiktok.com/@zaevraa",
 };
 
 const GithubIcon: React.FC = () => (
@@ -40,7 +40,7 @@ export const AboutSettingsPage: React.FC = () => {
   const stackRows = [
     { label: isId ? "Metadata Katalog" : "Catalog Metadata", value: "Deezer / iTunes API" },
     { label: isId ? "Lirik Sinkron" : "Synced Lyrics", value: "LRCLIB API" },
-    { label: isId ? "Stream Engine" : "Stream Engine", value: "Python FastAPI + yt-dlp" },
+    { label: isId ? "Stream Engine" : "Stream Engine", value: "Piped / Invidious + YouTube IFrame" },
     { label: "UI & Motion", value: "React + Tailwind CSS + Framer Motion" },
     { label: isId ? "Mode Offline" : "Offline Mode", value: "PWA Service Worker" },
   ];
