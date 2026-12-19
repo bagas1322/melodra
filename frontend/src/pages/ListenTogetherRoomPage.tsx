@@ -17,7 +17,7 @@ import { FORMAT_DURATION } from "../data/constants";
 import { useChatNotifications } from "../hooks/useChatNotifications";
 import { searchTracks } from "../services/api";
 import { audioEngine } from "../services/audioEngine";
-import { prefetchAudioSource } from "../services/audioResolver";
+import { prefetchAudioSource, resolveAudioSource } from "../services/audioResolver";
 import {
   connectToRoom,
   RoomChatMessage,
@@ -138,15 +138,39 @@ export const ListenTogetherRoomPage: React.FC = () => {
   roomQueueRef.current = roomQueue;
   participantsRef.current = participants;
 
-  // Background-preload the next track in the Collaborative Queue for seamless transitions
+  // Fast, uniform buffering inside Listen Together so fast Wi-Fi & slower 4G phones stay aligned
+  const ROOM_FAST_QUALITY = "standard" as const;
+
+  // Background-preload the next 2 tracks in the Collaborative Queue for instant transitions
   useEffect(() => {
     if (!currentTrack || roomQueue.length === 0) return;
     const idx = roomQueue.findIndex((q) => q.track.id === currentTrack.id);
-    const nextItem = idx === -1 ? roomQueue[0] : roomQueue[(idx + 1) % roomQueue.length];
-    if (nextItem?.track && nextItem.track.id !== currentTrack.id) {
-      prefetchAudioSource(nextItem.track, settings.streamQuality);
+    const next1 = idx === -1 ? roomQueue[0] : roomQueue[(idx + 1) % roomQueue.length];
+    const next2 =
+      roomQueue.length > 1
+        ? idx === -1
+          ? roomQueue[1]
+          : roomQueue[(idx + 2) % roomQueue.length]
+        : null;
+
+    if (next1?.track && next1.track.id !== currentTrack.id) {
+      prefetchAudioSource(next1.track, ROOM_FAST_QUALITY);
+      void resolveAudioSource(next1.track, ROOM_FAST_QUALITY, {
+        preferMp4: !audioEngine.canPlayWebmOpus(),
+      })
+        .then((res) => {
+          if (res?.mode === "stream" && res.streamUrl) {
+            audioEngine.preloadNext(res.streamUrl);
+          }
+        })
+        .catch(() => {
+          // Best-effort preload.
+        });
     }
-  }, [currentTrack?.id, roomQueue, settings.streamQuality]);
+    if (next2?.track && next2.track.id !== currentTrack.id && next2.track.id !== next1?.track.id) {
+      prefetchAudioSource(next2.track, ROOM_FAST_QUALITY);
+    }
+  }, [currentTrack?.id, roomQueue]);
 
   // Reset playbackRate gently on unmount so normal listening stays at 1.0x
   useEffect(() => {
@@ -200,7 +224,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
     return sorted[0]?.id === myId;
   };
 
-  const waitForAudioReady = (timeoutMs = 4000): Promise<boolean> => {
+  const waitForAudioReady = (timeoutMs = 3500): Promise<boolean> => {
     return new Promise((resolve) => {
       const el = audioEngine.element;
       if (el.readyState >= 2) {
@@ -232,7 +256,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
         window.clearTimeout(state.timeoutId);
         state.timeoutId = null;
       }
-      const startAt = Date.now() + 300;
+      const startAt = Date.now() + 600;
       connRef.current?.send({
         type: "startPlayback",
         trackId,
@@ -309,7 +333,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
     if (isInitiator) {
       if (readySetRef.current.timeoutId) window.clearTimeout(readySetRef.current.timeoutId);
       const timeoutId = window.setTimeout(() => {
-        const startAt = Date.now() + 300;
+        const startAt = Date.now() + 600;
         connRef.current?.send({
           type: "startPlayback",
           trackId: track.id,
@@ -319,7 +343,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
           senderId: myId,
         });
         scheduleExactStart(track.id, seq, 0, startAt);
-      }, 4500);
+      }, 3500);
       readySetRef.current = { seq, trackId: track.id, readyIds: new Set(), timeoutId };
     }
 
