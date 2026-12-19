@@ -1,18 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Compass } from "lucide-react";
+import { Compass, Radio } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useT } from "../../i18n/translations";
 import { useMelodra } from "../../store/useMelodraStore";
 import { HomeIcon, LibraryIcon, PauseIcon, PlayIcon, ProfileIcon, SearchIcon } from "../common/Icons";
 
 const NAV_ITEMS = [
-  { path: "/home", key: "navHome" as const, Icon: HomeIcon },
-  { path: "/discover", key: "navDiscover" as const, Icon: Compass },
-  { path: "/search", key: "navSearch" as const, Icon: SearchIcon },
-  { path: "/library", key: "navLibrary" as const, Icon: LibraryIcon },
-  { path: "/profile", key: "navProfile" as const, Icon: ProfileIcon },
-];
+  { path: "/home", key: "navHome", Icon: HomeIcon },
+  { path: "/discover", key: "navDiscover", Icon: Compass },
+  { path: "/search", key: "navSearch", Icon: SearchIcon },
+  { path: "/listen-together", key: "navListen", Icon: Radio },
+  { path: "/library", key: "navLibrary", Icon: LibraryIcon },
+  { path: "/profile", key: "navProfile", Icon: ProfileIcon },
+] as const;
 
 export const FloatingPillNav: React.FC = () => {
   const location = useLocation();
@@ -43,11 +44,15 @@ export const FloatingPillNav: React.FC = () => {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const activeItem =
-    NAV_ITEMS.find((item) => location.pathname.startsWith(item.path)) || NAV_ITEMS[0];
+  const matchNavPath = (path: string) =>
+    path === "/listen-together"
+      ? location.pathname.startsWith("/listen-together") || location.pathname.startsWith("/room/")
+      : location.pathname.startsWith(path);
+
+  const activeItem = NAV_ITEMS.find((item) => matchNavPath(item.path)) || NAV_ITEMS[0];
   const activeIdx = Math.max(
     0,
-    NAV_ITEMS.findIndex((item) => location.pathname.startsWith(item.path))
+    NAV_ITEMS.findIndex((item) => matchNavPath(item.path))
   );
   const ActiveIcon = activeItem.Icon;
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -230,9 +235,13 @@ export const FloatingPillNav: React.FC = () => {
                         : "var(--pill-inactive-ink, var(--text-secondary))",
                     }}
                   >
-                    <Icon size={18} />
-                    <span className="text-[11px] font-medium leading-none truncate max-w-full px-0.5">
-                      {t[key]}
+                    <Icon size={17} />
+                    <span className="text-[10px] font-medium leading-none truncate max-w-full px-0.5">
+                      {key === "navListen"
+                        ? settings.language === "id"
+                          ? "Bareng"
+                          : "Jam"
+                        : t[key]}
                     </span>
                   </button>
                 );
