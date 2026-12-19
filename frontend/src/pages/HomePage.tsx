@@ -123,24 +123,26 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 space-y-10">
-      <header className="flex items-start sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+      <header className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
             Melodra
           </h1>
-          <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
+          <p className="text-xs sm:text-sm mt-0.5 truncate" style={{ color: "var(--text-secondary)" }}>
             {isId ? "Streaming lagu penuh tanpa jeda iklan." : "Full-track music streaming without ad breaks."}
           </p>
         </div>
-        <ProfileAvatarMenu />
-        <button
-          type="button"
-          onClick={() => navigate("/search")}
-          className="hidden sm:inline-flex items-center px-4 min-h-[44px] rounded-lg border text-sm font-medium cursor-pointer"
-          style={{ borderColor: "var(--border)", color: "var(--text-primary)", backgroundColor: "var(--surface)" }}
-        >
-          {isId ? "Cari lagu" : "Find music"}
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate("/search")}
+            className="hidden sm:inline-flex items-center px-4 min-h-[40px] rounded-lg border text-sm font-medium cursor-pointer"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)", backgroundColor: "var(--surface)" }}
+          >
+            {isId ? "Cari lagu" : "Find music"}
+          </button>
+          <ProfileAvatarMenu />
+        </div>
       </header>
 
       {/* Trending Sekarang — Big Swipeable Horizontal Grid */}

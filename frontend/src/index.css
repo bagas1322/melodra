@@ -652,11 +652,12 @@ input[type="range"].melodra-range::-moz-range-thumb {
     position: fixed !important;
     top: auto !important;
     left: auto !important;
-    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)) !important;
+    bottom: max(0.65rem, env(safe-area-inset-bottom, 0px)) !important;
     right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
-    width: 264px !important;
-    height: 52px !important;
-    border-radius: 9999px !important;
+    width: 240px !important;
+    max-width: 42vw !important;
+    height: 50px !important;
+    border-radius: 16px !important;
     pointer-events: auto !important;
     z-index: 40 !important;
   }

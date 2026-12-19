@@ -26,7 +26,14 @@ export const FloatingPillNav: React.FC = () => {
   const lastScrollY = useRef(0);
 
   useEffect(() => {
+    const isLandscapeMobile = () =>
+      window.matchMedia("(orientation: landscape) and (max-width: 1023px)").matches;
     const onScroll = () => {
+      // Never collapse Navbar / jump MiniPlayer when scrolling in mobile landscape
+      if (isLandscapeMobile()) {
+        setCollapsed(false);
+        return;
+      }
       const y = window.scrollY;
       const delta = y - lastScrollY.current;
       if (y < 48) {
@@ -38,8 +45,15 @@ export const FloatingPillNav: React.FC = () => {
       }
       lastScrollY.current = y;
     };
+    const onResize = () => {
+      if (isLandscapeMobile()) setCollapsed(false);
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+    };
   }, []);
 
   const matchNavPath = (path: string) =>
