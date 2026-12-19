@@ -26,6 +26,12 @@ export interface RoomChatMessage {
   senderColor: string;
   text: string;
   sentAt: number;
+  edited?: boolean;
+  replyTo?: {
+    id: string;
+    senderName: string;
+    text: string;
+  };
   trackRef?: { title: string; artist: string };
 }
 
@@ -70,6 +76,7 @@ export type RoomEvent =
       updatedAt: number;
     }
   | { type: "sendMessage"; message: RoomChatMessage }
+  | { type: "editMessage"; messageId: string; text: string; senderId: string; editedAt: number }
   | { type: "sendReaction"; reaction: RoomReaction }
   | { type: "presencePing"; participant: RoomParticipant };
 

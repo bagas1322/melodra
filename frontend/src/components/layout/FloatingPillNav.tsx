@@ -1,18 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Compass, Radio } from "lucide-react";
+import { Radio } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useT } from "../../i18n/translations";
 import { useMelodra } from "../../store/useMelodraStore";
-import { HomeIcon, LibraryIcon, PauseIcon, PlayIcon, ProfileIcon, SearchIcon } from "../common/Icons";
+import { HomeIcon, LibraryIcon, PauseIcon, PlayIcon, SearchIcon } from "../common/Icons";
 
 const NAV_ITEMS = [
   { path: "/home", key: "navHome", Icon: HomeIcon },
-  { path: "/discover", key: "navDiscover", Icon: Compass },
   { path: "/search", key: "navSearch", Icon: SearchIcon },
-  { path: "/listen-together", key: "navListen", Icon: Radio },
   { path: "/library", key: "navLibrary", Icon: LibraryIcon },
-  { path: "/profile", key: "navProfile", Icon: ProfileIcon },
+  { path: "/listen-together", key: "navListen", Icon: Radio },
 ] as const;
 
 export const FloatingPillNav: React.FC = () => {
@@ -228,19 +226,19 @@ export const FloatingPillNav: React.FC = () => {
                       navigate(path);
                     }}
                     aria-current={idx === activeIdx ? "page" : undefined}
-                    className="relative z-10 flex-1 min-w-[44px] h-12 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors"
+                    className="relative z-10 flex-1 min-w-[60px] h-12 rounded-full flex flex-col items-center justify-center gap-1 px-2 py-1.5 cursor-pointer transition-colors"
                     style={{
                       color: isActive
                         ? "var(--pill-active-ink, var(--accent-ink))"
                         : "var(--pill-inactive-ink, var(--text-secondary))",
                     }}
                   >
-                    <Icon size={17} />
-                    <span className="text-[10px] font-medium leading-none truncate max-w-full px-0.5">
+                    <Icon size={20} />
+                    <span className="text-[11px] font-medium leading-none truncate max-w-full">
                       {key === "navListen"
                         ? settings.language === "id"
-                          ? "Bareng"
-                          : "Jam"
+                          ? "Ruang"
+                          : "Room"
                         : t[key]}
                     </span>
                   </button>

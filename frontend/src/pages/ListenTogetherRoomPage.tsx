@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Bell,
-  BellOff,
   ChevronLeft,
   Copy,
   ListPlus,
@@ -10,7 +8,6 @@ import {
   Play,
   Radio,
   Search,
-  Send,
   SkipBack,
   SkipForward,
   Volume2,
@@ -33,6 +30,7 @@ import { Track } from "../types/music";
 import { ModalSheet } from "../components/common/ModalSheet";
 import { BlendPreviewCard } from "../components/room/BlendPreviewCard";
 import { CollaborativeQueue } from "../components/room/CollaborativeQueue";
+import { LiveChatPanel } from "../components/room/LiveChatPanel";
 
 type MobileTab = "player" | "queue" | "chat";
 
@@ -76,7 +74,6 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const [roomQueue, setRoomQueue] = useState<RoomQueueItem[]>([]);
   const [messages, setMessages] = useState<RoomChatMessage[]>([]);
   const [floatingReactions, setFloatingReactions] = useState<RoomReaction[]>([]);
-  const [chatInput, setChatInput] = useState("");
   const [mobileTab, setMobileTab] = useState<MobileTab>("player");
   const [savedBlendId, setSavedBlendId] = useState<string | null>(() => {
     try {
@@ -111,7 +108,6 @@ export const ListenTogetherRoomPage: React.FC = () => {
   roomQueueRef.current = roomQueue;
 
   const connRef = useRef<RoomConnection | null>(null);
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const suppressSyncRef = useRef(false);
 
   const isDesktop =
@@ -232,6 +228,14 @@ export const ListenTogetherRoomPage: React.FC = () => {
         } else if (ev.type === "sendMessage") {
           setMessages((prev) => (prev.some((m) => m.id === ev.message.id) ? prev : [...prev, ev.message]));
           notifyIncomingRef.current(ev.message);
+        } else if (ev.type === "editMessage") {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === ev.messageId && m.senderId === ev.senderId
+                ? { ...m, text: ev.text, edited: true }
+                : m
+            )
+          );
         } else if (ev.type === "sendReaction") {
           setFloatingReactions((prev) => [...prev.slice(-10), ev.reaction]);
           window.setTimeout(() => {
@@ -271,10 +275,6 @@ export const ListenTogetherRoomPage: React.FC = () => {
       connRef.current = null;
     };
   }, [code, myId, myName, myColor, isHost, roomName, roomMode]);
-
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
 
   const handleUnlockGuestAudio = () => {
     if (!pendingSync) return;
@@ -408,10 +408,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
     showToast(isId ? "Disimpan sebagai 1 Playlist Blend" : "Saved as Blend playlist");
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = chatInput.trim();
-    if (!text) return;
+  const handleSendMessage = (text: string, replyTo?: RoomChatMessage["replyTo"]) => {
     const msg: RoomChatMessage = {
       id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       senderId: myId,
@@ -419,11 +416,26 @@ export const ListenTogetherRoomPage: React.FC = () => {
       senderColor: myColor,
       text,
       sentAt: Date.now(),
+      replyTo,
       trackRef: currentTrack ? { title: currentTrack.title, artist: currentTrack.artist } : undefined,
     };
     setMessages((prev) => [...prev, msg]);
     connRef.current?.send({ type: "sendMessage", message: msg });
-    setChatInput("");
+  };
+
+  const handleEditMessage = (messageId: string, newText: string) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === messageId && m.senderId === myId ? { ...m, text: newText, edited: true } : m
+      )
+    );
+    connRef.current?.send({
+      type: "editMessage",
+      messageId,
+      text: newText,
+      senderId: myId,
+      editedAt: Date.now(),
+    });
   };
 
   const handleReaction = (emoji: string) => {
@@ -653,96 +665,16 @@ export const ListenTogetherRoomPage: React.FC = () => {
   );
 
   const renderChatPanel = () => (
-    <div
-      className="flex flex-col h-[500px] lg:h-[calc(100dvh-160px)] rounded-3xl border overflow-hidden melodra-glass"
-      style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
-    >
-      <div className="px-4 py-3 border-b flex items-center justify-between shrink-0" style={{ borderColor: "var(--border)" }}>
-        <h3 className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-          Live Chat
-        </h3>
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
-            {participants.length} online
-          </span>
-          <button
-            type="button"
-            onClick={() => void requestPermission()}
-            title={
-              permission === "granted"
-                ? isId
-                  ? "Notifikasi chat aktif"
-                  : "Chat notifications enabled"
-                : isId
-                  ? "Aktifkan notifikasi chat"
-                  : "Enable chat notifications"
-            }
-            aria-label="Notifikasi chat"
-            className="w-7 h-7 rounded-full border flex items-center justify-center cursor-pointer"
-            style={{
-              borderColor: "var(--border)",
-              color: permission === "granted" ? "var(--accent)" : "var(--text-secondary)",
-            }}
-          >
-            {permission === "granted" ? <Bell size={13} /> : <BellOff size={13} />}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
-        {messages.length === 0 ? (
-          <p className="text-xs text-center py-8" style={{ color: "var(--text-secondary)" }}>
-            {isId ? "Mulai obrolan atau kirim reaksi emoji!" : "Start chatting or send an emoji reaction!"}
-          </p>
-        ) : (
-          messages.map((m) => {
-            const mine = m.senderId === myId;
-            return (
-              <div key={m.id} className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
-                <div className="flex items-center gap-1.5 text-[10px]" style={{ color: "var(--text-secondary)" }}>
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: m.senderColor }} />
-                  <span>{m.senderName}</span>
-                </div>
-                <div
-                  className="max-w-[85%] px-3.5 py-2 rounded-2xl text-xs leading-relaxed"
-                  style={{
-                    backgroundColor: mine ? "var(--accent)" : "var(--bg)",
-                    color: mine ? "var(--accent-ink)" : "var(--text-primary)",
-                  }}
-                >
-                  <p>{m.text}</p>
-                  {m.trackRef && (
-                    <p className="mt-1 text-[10px] opacity-75">
-                      ♪ {m.trackRef.title} · {m.trackRef.artist}
-                    </p>
-                  )}
-                </div>
-              </div>
-            );
-          })
-        )}
-        <div ref={chatEndRef} />
-      </div>
-
-      <form onSubmit={handleSendMessage} className="p-3 border-t flex items-center gap-2 shrink-0" style={{ borderColor: "var(--border)" }}>
-        <input
-          type="text"
-          value={chatInput}
-          onChange={(e) => setChatInput(e.target.value)}
-          placeholder={isId ? "Tulis pesan..." : "Write a message..."}
-          className="flex-1 min-h-[42px] px-3.5 rounded-full border text-xs focus:border-[var(--accent)] focus:outline-none"
-          style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--text-primary)" }}
-        />
-        <button
-          type="submit"
-          aria-label="Kirim"
-          className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-          style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-        >
-          <Send size={15} />
-        </button>
-      </form>
-    </div>
+    <LiveChatPanel
+      messages={messages}
+      myId={myId}
+      participantCount={participants.length}
+      permission={permission}
+      isId={isId}
+      onRequestNotificationPermission={() => void requestPermission()}
+      onSendMessage={handleSendMessage}
+      onEditMessage={handleEditMessage}
+    />
   );
 
   return (

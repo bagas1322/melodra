@@ -9,6 +9,7 @@ import {
   saveRecentRoom,
 } from "../services/listenTogether";
 import { useMelodra } from "../store/useMelodraStore";
+import { ProfileAvatarMenu } from "../components/layout/ProfileAvatarMenu";
 
 export const ListenTogetherLobbyPage: React.FC = () => {
   const navigate = useNavigate();
@@ -45,19 +46,22 @@ export const ListenTogetherLobbyPage: React.FC = () => {
       transition={{ duration: 0.2 }}
       className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 space-y-6"
     >
-      <header className="space-y-1.5">
-        <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest" style={{ color: "var(--accent)" }}>
-          <Radio size={14} />
-          <span>Listen Together</span>
+      <header className="flex items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest" style={{ color: "var(--accent)" }}>
+            <Radio size={14} />
+            <span>Listen Together</span>
+          </div>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+            {isId ? "Dengar Bareng & Blend" : "Listen Together & Blend"}
+          </h1>
+          <p className="text-sm max-w-xl" style={{ color: "var(--text-secondary)" }}>
+            {isId
+              ? "Buat ruang dengar sinkron, obrolan langsung, reaksi emoji, dan susun antrean lagu kolaborasi bersama teman."
+              : "Create a synced listening room with live chat, emoji reactions, and a collaborative queue."}
+          </p>
         </div>
-        <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Dengar Bareng & Blend" : "Listen Together & Blend"}
-        </h1>
-        <p className="text-sm max-w-xl" style={{ color: "var(--text-secondary)" }}>
-          {isId
-            ? "Buat ruang dengar sinkron, obrolan langsung, reaksi emoji, dan susun antrean lagu kolaborasi bersama teman."
-            : "Create a synced listening room with live chat, emoji reactions, and a collaborative queue."}
-        </p>
+        <ProfileAvatarMenu />
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

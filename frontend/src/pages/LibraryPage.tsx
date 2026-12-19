@@ -17,6 +17,7 @@ import {
 import { useMelodra } from "../store/useMelodraStore";
 import { Playlist } from "../types/music";
 import { ModalSheet } from "../components/common/ModalSheet";
+import { ProfileAvatarMenu } from "../components/layout/ProfileAvatarMenu";
 
 type FilterTab = "all" | "playlists" | "likes" | "artists" | "albums";
 
@@ -235,6 +236,7 @@ export const LibraryPage: React.FC = () => {
             <Plus size={16} strokeWidth={2.2} />
             <span>{isId ? "Playlist Baru" : "New Playlist"}</span>
           </motion.button>
+          <ProfileAvatarMenu />
         </div>
       </header>
 

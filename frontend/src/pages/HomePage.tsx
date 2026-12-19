@@ -8,6 +8,7 @@ import { useT } from "../i18n/translations";
 import { useMelodra } from "../store/useMelodraStore";
 import { Track } from "../types/music";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/StateViews";
+import { ProfileAvatarMenu } from "../components/layout/ProfileAvatarMenu";
 import { TrackRow } from "../components/common/TrackRow";
 import { PlayIcon } from "../components/common/Icons";
 
@@ -107,7 +108,7 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 space-y-10">
-      <header className="flex items-end justify-between gap-4">
+      <header className="flex items-start sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
             Melodra
@@ -116,6 +117,7 @@ export const HomePage: React.FC = () => {
             {isId ? "Streaming lagu penuh tanpa jeda iklan." : "Full-track music streaming without ad breaks."}
           </p>
         </div>
+        <ProfileAvatarMenu />
         <button
           type="button"
           onClick={() => navigate("/search")}
