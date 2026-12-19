@@ -182,7 +182,9 @@ export const NowPlayingPage: React.FC = () => {
   } = useAutoScrollLyrics(
     currentTrack?.id,
     activeLyricIndex,
-    Boolean(lyrics?.synced) && !isDesktopViewport && mediaMode === "lyrics"
+    Boolean(lyrics?.synced) &&
+      !isDesktopViewport &&
+      ((isLandscape && landscapePref !== "cover") || (!isLandscape && mediaMode === "lyrics"))
   );
 
   if (!currentTrack) {
@@ -279,8 +281,8 @@ export const NowPlayingPage: React.FC = () => {
       <div
         className={
           compact
-            ? "space-y-5 pt-[10vh] pb-[28vh]"
-            : "space-y-6 pt-[14vh] pb-[32vh] lg:pt-[16vh] lg:pb-[36vh]"
+            ? "space-y-3.5 pt-[8vh] pb-[20vh]"
+            : "space-y-6 pt-[12vh] pb-[30vh] lg:pt-[18vh] lg:pb-[36vh]"
         }
       >
         {lyrics.lines.map((line, idx) => {
@@ -376,9 +378,13 @@ export const NowPlayingPage: React.FC = () => {
                   }
                 }}
                 className={`lyric-line-item block w-full text-left font-bold leading-[1.25] tracking-tight origin-left cursor-pointer ${
-                  isActive
-                    ? "lyric-fill-active text-2xl sm:text-3xl lg:text-4xl my-2"
-                    : "text-2xl sm:text-3xl lg:text-[2.1rem]"
+                  compact
+                    ? isActive
+                      ? "lyric-fill-active text-lg sm:text-xl my-1"
+                      : "text-base sm:text-lg"
+                    : isActive
+                      ? "lyric-fill-active text-2xl sm:text-3xl lg:text-4xl my-2"
+                      : "text-2xl sm:text-3xl lg:text-[2.1rem]"
                 }`}
                 style={
                   isActive
@@ -804,7 +810,7 @@ export const NowPlayingPage: React.FC = () => {
                 ref={desktopLyricsRef}
                 onWheel={handleDesktopScrollIntent}
                 onTouchMove={handleDesktopScrollIntent}
-                className="relative w-full h-full overflow-y-auto no-scrollbar px-4 lg:px-10 py-0"
+                className="relative w-full h-full overflow-y-auto overscroll-contain no-scrollbar px-4 lg:px-10 py-0"
                 style={{
                   background: "transparent",
                   maskImage: "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
@@ -969,14 +975,39 @@ export const NowPlayingPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div
-                  className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-2"
-                  style={{
-                    maskImage: "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
-                    WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
-                  }}
-                >
-                  {renderLyricsList(true)}
+                <div className="relative flex-1 min-h-0">
+                  <div
+                    ref={mobileLyricsRef}
+                    onWheel={handleMobileScrollIntent}
+                    onTouchMove={handleMobileScrollIntent}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="w-full h-full overflow-y-auto overscroll-contain no-scrollbar pr-2 py-0"
+                    style={{
+                      background: "transparent",
+                      maskImage:
+                        "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
+                      WebkitMaskImage:
+                        "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
+                    }}
+                  >
+                    {renderLyricsList(true, "mobile")}
+                  </div>
+
+                  <AnimatePresence>
+                    {isMobileUserScrolling && lyrics?.synced && (
+                      <motion.button
+                        type="button"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 6 }}
+                        onClick={() => resumeMobileLyrics()}
+                        className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1 rounded-full text-[11px] font-bold shadow-lg cursor-pointer"
+                        style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                      >
+                        ↓ {isId ? "Kembali ke Lirik" : "Back to Lyrics"}
+                      </motion.button>
+                    )}
+                  </AnimatePresence>
                 </div>
 
                 <div className="shrink-0">{renderTransport("var(--text-primary)", "var(--text-secondary)")}</div>
@@ -1234,7 +1265,8 @@ export const NowPlayingPage: React.FC = () => {
                   ref={mobileLyricsRef}
                   onWheel={handleMobileScrollIntent}
                   onTouchMove={handleMobileScrollIntent}
-                  className="relative h-full w-full overflow-y-auto no-scrollbar px-6 py-16"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="relative h-full w-full overflow-y-auto overscroll-contain no-scrollbar px-6 py-0"
                   style={{
                     background: "transparent",
                     maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)",
