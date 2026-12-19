@@ -1,0 +1,314 @@
+import React, { useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { Disc3, Heart, ListMusic, Plus, User } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { useMelodra } from "../store/useMelodraStore";
+import { ModalSheet } from "../components/common/ModalSheet";
+
+type FilterTab = "all" | "playlists" | "likes" | "artists" | "albums";
+
+export const LibraryPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { likes, playlists, createPlaylist, settings } = useMelodra();
+  const isId = settings.language === "id";
+
+  const [tab, setTab] = useState<FilterTab>("all");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [desc, setDesc] = useState("");
+
+  // Library only reflects items explicitly liked or added to user playlists (never passive play history).
+  const explicitTracks = useMemo(
+    () => [...likes, ...playlists.flatMap((p) => p.tracks)],
+    [likes, playlists]
+  );
+
+  const savedArtists = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; cover: string; count: number }>();
+    explicitTracks.forEach((t) => {
+      const key = t.artist.toLowerCase();
+      const existing = map.get(key);
+      if (existing) existing.count += 1;
+      else
+        map.set(key, {
+          id: t.artistId || "",
+          name: t.artist,
+          cover: t.artistPicture || t.cover || "",
+          count: 1,
+        });
+    });
+    return Array.from(map.values());
+  }, [explicitTracks]);
+
+  const savedAlbums = useMemo(() => {
+    const map = new Map<string, { id: string; album: string; artist: string; cover: string }>();
+    explicitTracks.forEach((t) => {
+      if (t.album && !map.has(t.album.toLowerCase())) {
+        map.set(t.album.toLowerCase(), {
+          id: t.albumId || "",
+          album: t.album,
+          artist: t.artist,
+          cover: t.cover,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [explicitTracks]);
+
+  const handleCreate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const created = createPlaylist(name, desc);
+    setName("");
+    setDesc("");
+    setCreateOpen(false);
+    navigate(`/playlist/${created.id}`);
+  };
+
+  const tabs: { id: FilterTab; label: string }[] = [
+    { id: "all", label: isId ? "Semua" : "All" },
+    { id: "playlists", label: "Playlist" },
+    { id: "likes", label: isId ? "Disukai" : "Liked" },
+    { id: "artists", label: isId ? "Artis" : "Artists" },
+    { id: "albums", label: "Album" },
+  ];
+
+  const showLikes = tab === "all" || tab === "likes";
+  const showPlaylists = tab === "all" || tab === "playlists";
+  const showArtists = tab === "all" || tab === "artists";
+  const showAlbums = tab === "all" || tab === "albums";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 space-y-6"
+    >
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+          {isId ? "Pustaka" : "Library"}
+        </h1>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.96 }}
+          onClick={() => setCreateOpen(true)}
+          className="inline-flex items-center gap-1.5 px-4 min-h-[42px] rounded-full text-xs sm:text-sm font-semibold cursor-pointer shrink-0"
+          style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+        >
+          <Plus size={16} strokeWidth={2.2} />
+          <span>{isId ? "Playlist Baru" : "New Playlist"}</span>
+        </motion.button>
+      </header>
+
+      {/* Filter pills */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className="relative px-4 min-h-[38px] rounded-full border text-xs sm:text-sm font-medium shrink-0 cursor-pointer"
+              style={{
+                borderColor: active ? "var(--text-primary)" : "var(--border)",
+                color: active ? "var(--bg)" : "var(--text-primary)",
+                backgroundColor: "var(--surface)",
+              }}
+            >
+              {active && (
+                <motion.span
+                  layoutId="library-filter-pill"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-full"
+                  style={{ backgroundColor: "var(--text-primary)" }}
+                />
+              )}
+              <span className="relative z-10">{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Folder-style Grid: 2 cols mobile, 3 cols tablet, 4 cols desktop */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        {/* Liked Songs folder card */}
+        {showLikes && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={() => navigate("/liked")}
+            className="text-left group cursor-pointer"
+          >
+            <div
+              className="aspect-square w-full rounded-2xl flex items-center justify-center mb-2 border overflow-hidden"
+              style={{ backgroundColor: "var(--accent)", borderColor: "transparent", color: "var(--accent-ink)" }}
+            >
+              <Heart size={42} strokeWidth={1.8} fill="currentColor" />
+            </div>
+            <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+              {isId ? "Lagu Disukai" : "Liked Songs"}
+            </p>
+            <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+              {likes.length} {isId ? "lagu" : "tracks"}
+            </p>
+          </motion.button>
+        )}
+
+        {/* User custom & saved playlists */}
+        {showPlaylists &&
+          playlists.map((pl) => {
+            const coverImg = pl.coverDataUrl || pl.coverUrl || pl.tracks[0]?.cover || "";
+            return (
+              <motion.button
+                key={pl.id}
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => navigate(`/playlist/${pl.id}`)}
+                className="text-left group cursor-pointer"
+              >
+                <div
+                  className="aspect-square w-full rounded-2xl overflow-hidden border mb-2 flex items-center justify-center"
+                  style={{
+                    backgroundColor: pl.coverColor || "var(--surface)",
+                    borderColor: "var(--border)",
+                  }}
+                >
+                  {coverImg ? (
+                    <img src={coverImg} alt={pl.name} className="w-full h-full object-cover" loading="lazy" />
+                  ) : (
+                    <ListMusic size={36} strokeWidth={1.6} style={{ color: "#F8F6F2", opacity: 0.85 }} />
+                  )}
+                </div>
+                <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                  {pl.name}
+                </p>
+                <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                  Playlist · {pl.tracks.length} {isId ? "lagu" : "tracks"}
+                </p>
+              </motion.button>
+            );
+          })}
+
+        {/* Saved Artists */}
+        {showArtists &&
+          savedArtists.map((ar) => (
+            <motion.button
+              key={ar.name}
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={() =>
+                navigate(ar.id ? `/artist/${ar.id}` : `/search?q=${encodeURIComponent(ar.name)}`)
+              }
+              className="text-left group cursor-pointer"
+            >
+              <div
+                className="aspect-square w-full rounded-2xl overflow-hidden border mb-2 flex items-center justify-center"
+                style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+              >
+                {ar.cover ? (
+                  <img
+                    src={ar.cover}
+                    alt={ar.name}
+                    className="w-full h-full object-cover rounded-full p-3"
+                    loading="lazy"
+                  />
+                ) : (
+                  <User size={36} strokeWidth={1.6} style={{ color: "var(--text-secondary)" }} />
+                )}
+              </div>
+              <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                {ar.name}
+              </p>
+              <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                {isId ? "Artis" : "Artist"}
+              </p>
+            </motion.button>
+          ))}
+
+        {/* Saved Albums */}
+        {showAlbums &&
+          savedAlbums.map((al) => (
+            <motion.button
+              key={al.album}
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={() =>
+                navigate(al.id ? `/album/${al.id}` : `/search?q=${encodeURIComponent(al.album)}`)
+              }
+              className="text-left group cursor-pointer"
+            >
+              <div
+                className="aspect-square w-full rounded-2xl overflow-hidden border mb-2 flex items-center justify-center"
+                style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+              >
+                {al.cover ? (
+                  <img src={al.cover} alt={al.album} className="w-full h-full object-cover" loading="lazy" />
+                ) : (
+                  <Disc3 size={36} strokeWidth={1.6} style={{ color: "var(--text-secondary)" }} />
+                )}
+              </div>
+              <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+                {al.album}
+              </p>
+              <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                Album · {al.artist}
+              </p>
+            </motion.button>
+          ))}
+      </section>
+
+      {/* Create Playlist Modal */}
+      <ModalSheet
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={isId ? "Buat Playlist Baru" : "Create Playlist"}
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+              {isId ? "Nama playlist" : "Playlist name"}
+            </span>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={isId ? "Contoh: Putar Malam" : "Example: Late Night"}
+              className="w-full px-3 min-h-[46px] rounded-xl border text-sm focus:border-[var(--accent)] focus:outline-none"
+              style={{
+                backgroundColor: "var(--bg)",
+                borderColor: "var(--border)",
+                color: "var(--text-primary)",
+              }}
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+              {isId ? "Deskripsi (opsional)" : "Description (optional)"}
+            </span>
+            <textarea
+              rows={2}
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border text-sm focus:border-[var(--accent)] focus:outline-none"
+              style={{
+                backgroundColor: "var(--bg)",
+                borderColor: "var(--border)",
+                color: "var(--text-primary)",
+              }}
+            />
+          </label>
+          <button
+            type="submit"
+            className="w-full min-h-[46px] rounded-xl text-sm font-semibold cursor-pointer"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+          >
+            {isId ? "Simpan Playlist" : "Save Playlist"}
+          </button>
+        </form>
+      </ModalSheet>
+    </motion.div>
+  );
+};

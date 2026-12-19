@@ -1,0 +1,17 @@
+{
+  "name": "Melodra",
+  "short_name": "Melodra",
+  "description": "Streaming musik minimalis bebas iklan.",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#111110",
+  "theme_color": "#111110",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

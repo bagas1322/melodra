@@ -1,0 +1,175 @@
+import { GroupedSearchResults, LyricsPayload, StreamQuality, Track } from "../types/music";
+
+const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) || "/api").replace(/\/+$/, "");
+
+async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, { signal });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const body = (await res.json()) as { detail?: string };
+      if (body?.detail) detail = `${detail}: ${body.detail}`;
+    } catch {
+      // Response body may be plain text or empty.
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as T;
+}
+
+export async function searchCatalogGrouped(
+  query: string,
+  limit = 20,
+  signal?: AbortSignal
+): Promise<GroupedSearchResults> {
+  const q = encodeURIComponent(query.trim());
+  const data = await getJson<{
+    tracks?: Track[];
+    artists?: GroupedSearchResults["artists"];
+    albums?: GroupedSearchResults["albums"];
+    playlists?: GroupedSearchResults["playlists"];
+  }>(`/search?q=${q}&limit=${limit}`, signal);
+  return {
+    tracks: data.tracks || [],
+    artists: data.artists || [],
+    albums: data.albums || [],
+    playlists: data.playlists || [],
+  };
+}
+
+export async function searchTracks(query: string, limit = 20, signal?: AbortSignal): Promise<Track[]> {
+  const grouped = await searchCatalogGrouped(query, limit, signal);
+  return grouped.tracks;
+}
+
+export async function fetchCharts(region: "id" | "global", limit = 12): Promise<Track[]> {
+  const data = await getJson<{ tracks: Track[] }>(`/charts?region=${region}&limit=${limit}`);
+  return data.tracks || [];
+}
+
+export async function fetchGenreTracks(slug: string, limit = 12): Promise<Track[]> {
+  const data = await getJson<{ tracks: Track[] }>(`/genre/${encodeURIComponent(slug)}?limit=${limit}`);
+  return data.tracks || [];
+}
+
+export interface StreamResponse {
+  id: string;
+  cacheKey?: string;
+  title: string;
+  channel: string;
+  duration: number;
+  url: string;
+  ext: string;
+  mime?: string;
+  abr: number;
+  webpage_url: string;
+}
+
+export async function fetchAudioStream(
+  track: Track,
+  quality: StreamQuality | "m4a"
+): Promise<{ streamUrl: string; meta: StreamResponse }> {
+  const params = new URLSearchParams({
+    title: track.title,
+    artist: track.artist,
+    quality,
+  });
+  const meta = await getJson<StreamResponse>(`/stream?${params.toString()}`);
+  // Prefer short cached key route (/api/audio/<key>) over a 1.4KB signed query string.
+  const proxyUrl = meta.cacheKey
+    ? `${API_BASE}/audio/${encodeURIComponent(meta.cacheKey)}`
+    : `${API_BASE}/audio-proxy?url=${encodeURIComponent(meta.url)}`;
+  return { streamUrl: proxyUrl, meta };
+}
+
+export function prefetchAudioStream(track: Track, quality: StreamQuality): void {
+  const params = new URLSearchParams({
+    title: track.title,
+    artist: track.artist,
+    quality,
+  });
+  void fetch(`${API_BASE}/stream?${params.toString()}`).catch(() => {
+    // Best-effort background warmup; ignore transient errors.
+  });
+}
+
+export async function fetchVideoStream(
+  track: Track
+): Promise<{ url: string; title: string; webpage_url: string; thumbnail: string }> {
+  const params = new URLSearchParams({
+    title: track.title,
+    artist: track.artist,
+    q: `${track.artist} ${track.title}`,
+  });
+  const meta = await getJson<{
+    url?: string;
+    title?: string;
+    webpage_url?: string;
+    thumbnail?: string;
+  }>(`/video-stream?${params.toString()}`);
+  if (!meta.url) throw new Error("Direct MP4 video URL tidak ditemukan.");
+  return {
+    url: `${API_BASE}/audio-proxy?url=${encodeURIComponent(meta.url)}`,
+    title: meta.title || track.title,
+    webpage_url: meta.webpage_url || "",
+    thumbnail: meta.thumbnail || "",
+  };
+}
+
+export async function fetchLyrics(track: Track): Promise<LyricsPayload> {
+  const params = new URLSearchParams({
+    title: track.title,
+    artist: track.artist,
+    duration: String(track.duration || 0),
+  });
+  return getJson<LyricsPayload>(`/lyrics?${params.toString()}`);
+}
+
+export interface AlbumDetail {
+  id: string;
+  title: string;
+  artist: string;
+  artistId: string;
+  cover: string;
+  releaseDate: string;
+  trackCount: number;
+  tracks: Track[];
+}
+
+export interface PlaylistDetail {
+  id: string;
+  title: string;
+  creator: string;
+  description: string;
+  cover: string;
+  trackCount: number;
+  tracks: Track[];
+}
+
+export interface ArtistDetail {
+  id: string;
+  name: string;
+  picture: string;
+  fans: number;
+  topTracks: Track[];
+  albums: { id: string; title: string; artist: string; cover: string; releaseDate: string }[];
+}
+
+export async function fetchAlbumDetail(id: string): Promise<AlbumDetail> {
+  return getJson<AlbumDetail>(`/album/${encodeURIComponent(id)}`);
+}
+
+export async function fetchPlaylistDetail(id: string): Promise<PlaylistDetail> {
+  return getJson<PlaylistDetail>(`/playlist/${encodeURIComponent(id)}`);
+}
+
+export async function fetchArtistDetail(id: string): Promise<ArtistDetail> {
+  return getJson<ArtistDetail>(`/artist/${encodeURIComponent(id)}`);
+}
+
+export async function clearBackendCache(): Promise<number> {
+  const res = await fetch(`${API_BASE}/cache`, { method: "DELETE" });
+  if (!res.ok) return 0;
+  const data = (await res.json()) as { cleared: number };
+  return data.cleared || 0;
+}

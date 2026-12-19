@@ -1,0 +1,407 @@
+import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { Bookmark, ChevronLeft, Copy, Image as ImageIcon, ListMusic, Pencil, Play, Trash2 } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { BANNER_COLOR_OPTIONS } from "../data/constants";
+import { fetchPlaylistDetail, PlaylistDetail } from "../services/api";
+import { useMelodra } from "../store/useMelodraStore";
+import { ModalSheet } from "../components/common/ModalSheet";
+import { EmptyState, ErrorState, LoadingState } from "../components/common/StateViews";
+import { TrackRow } from "../components/common/TrackRow";
+
+export const PlaylistDetailPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const {
+    playlists,
+    savePublicPlaylist,
+    duplicatePlaylist,
+    updatePlaylist,
+    deletePlaylist,
+    removeTrackFromPlaylist,
+    playTrack,
+    settings,
+  } = useMelodra();
+  const isId = settings.language === "id";
+
+  const storedPlaylist = playlists.find((p) => p.id === id);
+  const customPlaylist = storedPlaylist?.isCustom ? storedPlaylist : undefined;
+  const isSavedPublic = Boolean(storedPlaylist && storedPlaylist.isSaved && !storedPlaylist.isCustom);
+  const isCustom = Boolean(customPlaylist);
+
+  const [publicDetail, setPublicDetail] = useState<PlaylistDetail | null>(null);
+  const [loading, setLoading] = useState(!customPlaylist);
+  const [error, setError] = useState<string | null>(null);
+
+  // Edit state (only active for custom playlists)
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editCoverUrl, setEditCoverUrl] = useState("");
+  const [editCoverColor, setEditCoverColor] = useState("#4A6B5D");
+
+  useEffect(() => {
+    if (customPlaylist || !id) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    fetchPlaylistDetail(id)
+      .then(setPublicDetail)
+      .catch(() =>
+        setError(isId ? "Detail playlist belum bisa dimuat." : "Could not load playlist details.")
+      )
+      .finally(() => setLoading(false));
+  }, [id, customPlaylist, isId]);
+
+  const openEditor = () => {
+    if (!customPlaylist) return;
+    setEditName(customPlaylist.name);
+    setEditDesc(customPlaylist.description || "");
+    setEditCoverUrl(customPlaylist.coverDataUrl || "");
+    setEditCoverColor(customPlaylist.coverColor || "#4A6B5D");
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customPlaylist || !editName.trim()) return;
+    updatePlaylist(customPlaylist.id, {
+      name: editName.trim(),
+      description: editDesc.trim(),
+      coverDataUrl: editCoverUrl,
+      coverColor: editCoverColor,
+    });
+    setEditOpen(false);
+  };
+
+  const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setEditCoverUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const title = storedPlaylist ? storedPlaylist.name : publicDetail?.title || "";
+  const description = storedPlaylist ? storedPlaylist.description : publicDetail?.description || "";
+  const tracks = storedPlaylist ? storedPlaylist.tracks : publicDetail?.tracks || [];
+  const cover = storedPlaylist
+    ? storedPlaylist.coverDataUrl || storedPlaylist.coverUrl || storedPlaylist.tracks[0]?.cover || ""
+    : publicDetail?.cover || "";
+  const coverColor = storedPlaylist?.coverColor || "#4A6B5D";
+  const creator = customPlaylist
+    ? isId
+      ? "Playlist kamu"
+      : "Your playlist"
+    : storedPlaylist?.ownerName || publicDetail?.creator || "Melodra";
+
+  const handlePlayAll = () => {
+    if (!tracks.length) return;
+    void playTrack(tracks[0], tracks);
+    navigate("/now-playing");
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+      className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-10 space-y-6"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Kembali"
+          className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
+          style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+        >
+          <ChevronLeft size={20} />
+        </button>
+
+        {isCustom && customPlaylist ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={openEditor}
+              className="inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-full border text-xs font-semibold cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+            >
+              <Pencil size={14} />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeleteConfirmOpen(true)}
+              aria-label={isId ? "Hapus playlist" : "Delete playlist"}
+              className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--accent)" }}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        ) : (
+          (publicDetail || storedPlaylist) && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  savePublicPlaylist({
+                    id: id || publicDetail?.id || "",
+                    title,
+                    creator,
+                    description,
+                    cover,
+                    tracks,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-full border text-xs font-semibold cursor-pointer"
+                style={{
+                  borderColor: isSavedPublic ? "var(--accent)" : "var(--border)",
+                  backgroundColor: isSavedPublic ? "var(--accent)" : "var(--surface)",
+                  color: isSavedPublic ? "var(--accent-ink)" : "var(--text-primary)",
+                }}
+              >
+                <Bookmark size={14} fill={isSavedPublic ? "currentColor" : "none"} />
+                <span>{isSavedPublic ? (isId ? "Tersimpan" : "Saved") : isId ? "Simpan" : "Save"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const copy = duplicatePlaylist({ title, description, cover, tracks });
+                  navigate(`/playlist/${copy.id}`);
+                }}
+                aria-label={isId ? "Duplikasi ke Playlist Saya" : "Duplicate to My Playlists"}
+                className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-full border text-xs font-semibold cursor-pointer"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              >
+                <Copy size={14} />
+                <span className="hidden sm:inline">{isId ? "Duplikasi" : "Duplicate"}</span>
+              </button>
+            </div>
+          )
+        )}
+      </div>
+
+      {loading ? (
+        <LoadingState label={isId ? "Memuat playlist..." : "Loading playlist..."} />
+      ) : error || (!customPlaylist && !publicDetail) ? (
+        <ErrorState message={error || "Playlist tidak ditemukan."} />
+      ) : (
+        <>
+          <header className="flex flex-col sm:flex-row sm:items-end gap-5">
+            <div
+              className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl overflow-hidden border shrink-0 mx-auto sm:mx-0 flex items-center justify-center"
+              style={{ backgroundColor: coverColor, borderColor: "var(--border)" }}
+            >
+              {cover ? (
+                <img src={cover} alt={title} className="w-full h-full object-cover" />
+              ) : (
+                <ListMusic size={48} strokeWidth={1.5} style={{ color: "#F8F6F2", opacity: 0.85 }} />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 text-center sm:text-left space-y-1.5">
+              <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--accent)" }}>
+                Playlist
+              </p>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold leading-tight" style={{ color: "var(--text-primary)" }}>
+                {title}
+              </h1>
+              <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+                {creator} · {tracks.length} {isId ? "lagu" : "tracks"}
+              </p>
+              {description && (
+                <p className="text-xs line-clamp-2" style={{ color: "var(--text-secondary)" }}>
+                  {description}
+                </p>
+              )}
+              {tracks.length > 0 && (
+                <div className="pt-2">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={handlePlayAll}
+                    className="inline-flex items-center gap-2 px-5 min-h-[42px] rounded-full text-sm font-semibold cursor-pointer"
+                    style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                  >
+                    <Play size={16} fill="currentColor" />
+                    <span>{isId ? "Putar Semua" : "Play All"}</span>
+                  </motion.button>
+                </div>
+              )}
+            </div>
+          </header>
+
+          {tracks.length === 0 ? (
+            <EmptyState
+              title={isId ? "Playlist masih kosong" : "Playlist is empty"}
+              description={
+                isId
+                  ? "Cari lagu lalu tambahkan ke playlist ini dari menu titik tiga."
+                  : "Search for music and add tracks here from the track menu."
+              }
+              actionLabel={isId ? "Cari lagu" : "Find music"}
+              onAction={() => navigate("/search")}
+            />
+          ) : (
+            <section className="space-y-1 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
+              {tracks.map((track, idx) => (
+                <div key={track.id} className="flex items-center gap-1">
+                  <div className="flex-1 min-w-0">
+                    <TrackRow
+                      track={track}
+                      index={idx}
+                      queueContext={tracks}
+                      onOpenNowPlaying={() => navigate("/now-playing")}
+                    />
+                  </div>
+                  {isCustom && customPlaylist && (
+                    <button
+                      type="button"
+                      onClick={() => removeTrackFromPlaylist(customPlaylist.id, track.id)}
+                      aria-label={`Hapus ${track.title} dari playlist`}
+                      className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+        </>
+      )}
+
+      {/* Edit Custom Playlist Sheet */}
+      {isCustom && customPlaylist && (
+        <>
+          <ModalSheet
+            open={editOpen}
+            onClose={() => setEditOpen(false)}
+            title={isId ? "Edit Playlist" : "Edit Playlist"}
+          >
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              <div className="flex items-center gap-4">
+                <div
+                  className="w-20 h-20 rounded-xl overflow-hidden border shrink-0 flex items-center justify-center"
+                  style={{ backgroundColor: editCoverColor, borderColor: "var(--border)" }}
+                >
+                  {editCoverUrl ? (
+                    <img src={editCoverUrl} alt="Cover" className="w-full h-full object-cover" />
+                  ) : (
+                    <ListMusic size={26} style={{ color: "#F8F6F2" }} />
+                  )}
+                </div>
+                <div className="space-y-2.5 flex-1">
+                  <label
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg border text-xs font-medium cursor-pointer"
+                    style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+                  >
+                    <ImageIcon size={14} />
+                    <span>{isId ? "Upload Cover" : "Upload Cover"}</span>
+                    <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {BANNER_COLOR_OPTIONS.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => {
+                          setEditCoverUrl("");
+                          setEditCoverColor(hex);
+                        }}
+                        aria-label={`Warna ${hex}`}
+                        className="w-6 h-6 rounded-full border-2 cursor-pointer"
+                        style={{
+                          backgroundColor: hex,
+                          borderColor: !editCoverUrl && editCoverColor === hex ? "var(--text-primary)" : "transparent",
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                  {isId ? "Nama playlist" : "Playlist name"}
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-3 min-h-[46px] rounded-xl border text-sm focus:border-[var(--accent)] focus:outline-none"
+                  style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--text-primary)" }}
+                />
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                  {isId ? "Deskripsi (opsional)" : "Description (optional)"}
+                </span>
+                <textarea
+                  rows={2}
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border text-sm focus:border-[var(--accent)] focus:outline-none"
+                  style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--text-primary)" }}
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="w-full min-h-[46px] rounded-xl text-sm font-semibold cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+              >
+                {isId ? "Simpan Perubahan" : "Save Changes"}
+              </button>
+            </form>
+          </ModalSheet>
+
+          <ModalSheet
+            open={deleteConfirmOpen}
+            onClose={() => setDeleteConfirmOpen(false)}
+            title={isId ? "Hapus Playlist" : "Delete Playlist"}
+          >
+            <p className="text-sm mb-5" style={{ color: "var(--text-secondary)" }}>
+              {isId
+                ? `Hapus "${customPlaylist.name}" secara permanen?`
+                : `Permanently delete "${customPlaylist.name}"?`}
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(false)}
+                className="flex-1 min-h-[44px] rounded-lg border text-sm font-medium cursor-pointer"
+                style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+              >
+                {isId ? "Batal" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deletePlaylist(customPlaylist.id);
+                  setDeleteConfirmOpen(false);
+                  navigate("/library", { replace: true });
+                }}
+                className="flex-1 min-h-[44px] rounded-lg text-sm font-semibold cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+              >
+                {isId ? "Ya, Hapus" : "Yes, Delete"}
+              </button>
+            </div>
+          </ModalSheet>
+        </>
+      )}
+    </motion.div>
+  );
+};

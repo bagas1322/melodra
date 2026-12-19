@@ -1,0 +1,162 @@
+import asyncio
+import logging
+from typing import Any
+
+import yt_dlp
+
+from cache import TTLCache, make_key
+
+logger = logging.getLogger("melodra.audio")
+
+_stream_cache: TTLCache[dict[str, Any]] = TTLCache(default_ttl=2700, max_size=240)
+_video_cache: TTLCache[dict[str, Any]] = TTLCache(default_ttl=2700, max_size=120)
+_by_id_cache: TTLCache[dict[str, Any]] = TTLCache(default_ttl=3600, max_size=400)
+
+QUALITY_FORMAT_MAP: dict[str, str] = {
+    "data_saver": "worstaudio[ext=webm]/worstaudio[ext=m4a]/bestaudio[abr<=64]/bestaudio/best",
+    "youtube": "bestaudio[ext=webm][abr<=256]/bestaudio[ext=m4a]/bestaudio/best",
+    "standard": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+    "cd": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+    "hi_res": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+    "atmos": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+    "high": "bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio/best",
+    "m4a": "bestaudio[ext=m4a]/bestaudio[acodec=mp4a.40.2]/bestaudio/best",
+}
+
+
+def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any] | None:
+    fmt = QUALITY_FORMAT_MAP.get(quality, QUALITY_FORMAT_MAP["standard"])
+    # Default yt-dlp client works reliably without forcing android/web client mismatch.
+    opts: dict[str, Any] = {
+        "format": fmt,
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "extract_flat": False,
+        "default_search": "ytsearch1",
+        "socket_timeout": 15,
+        "retries": 2,
+        "nocheckcertificate": True,
+    }
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"ytsearch1:{query}", download=False)
+            if not info:
+                return None
+            entries = info.get("entries")
+            entry = entries[0] if entries else info
+            if not entry or not entry.get("url"):
+                return None
+            ext = str(entry.get("ext") or "webm")
+            mime = "audio/webm" if ext == "webm" else "audio/mp4"
+            item_id = str(entry.get("id", ""))
+            result = {
+                "id": item_id,
+                "cacheKey": f"{item_id}_{quality}",
+                "title": entry.get("title", ""),
+                "channel": entry.get("uploader") or entry.get("channel") or "",
+                "duration": entry.get("duration") or 0,
+                "url": entry.get("url"),
+                "ext": ext,
+                "mime": mime,
+                "abr": entry.get("abr") or 0,
+                "http_headers": entry.get("http_headers") or {},
+                "thumbnail": entry.get("thumbnail") or "",
+                "webpage_url": entry.get("webpage_url") or "",
+            }
+            if item_id:
+                _by_id_cache.set(result["cacheKey"], result)
+            return result
+    except Exception as exc:
+        logger.warning("yt-dlp audio extraction failed for %r (%s): %s", query, quality, exc)
+        raise RuntimeError(f"yt-dlp extraction failed: {exc}") from exc
+
+
+def _extract_muted_video_sync(query: str) -> dict[str, Any] | None:
+    opts: dict[str, Any] = {
+        "format": "bestvideo[ext=mp4][height<=720]/best[ext=mp4][height<=720]/best[ext=mp4]/best",
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "default_search": "ytsearch1",
+        "socket_timeout": 15,
+        "retries": 2,
+        "nocheckcertificate": True,
+    }
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"ytsearch1:{query}", download=False)
+            if not info:
+                return None
+            entries = info.get("entries")
+            entry = entries[0] if entries else info
+            if not entry or not entry.get("url"):
+                return None
+            return {
+                "id": str(entry.get("id", "")),
+                "videoId": str(entry.get("id", "")),
+                "title": entry.get("title", ""),
+                "duration": entry.get("duration") or 0,
+                "url": entry.get("url"),
+                "ext": entry.get("ext", "mp4"),
+                "http_headers": entry.get("http_headers") or {},
+                "thumbnail": entry.get("thumbnail") or "",
+                "webpage_url": entry.get("webpage_url") or "",
+            }
+    except Exception as exc:
+        logger.warning("yt-dlp muted video extraction failed for %r: %s", query, exc)
+        raise RuntimeError(f"yt-dlp video extraction failed: {exc}") from exc
+
+
+async def resolve_audio_stream(title: str, artist: str, quality: str = "standard") -> dict[str, Any] | None:
+    key = make_key("audio_v2", artist, title, quality)
+    cached = _stream_cache.get(key)
+    if cached:
+        return cached
+    candidates = [
+        f"{artist} {title} official audio".strip(),
+        f"{title} {artist} audio".strip(),
+        f"{artist} {title}".strip(),
+    ]
+    for query in candidates:
+        try:
+            result = await asyncio.to_thread(_extract_audio_sync, query, quality)
+            if result:
+                _stream_cache.set(key, result)
+                return result
+        except RuntimeError as exc:
+            logger.warning("Audio fallback failed for query %r: %s", query, exc)
+    return None
+
+
+async def resolve_video_stream(title: str, artist: str) -> dict[str, Any] | None:
+    key = make_key("video_mp4_v2", artist, title)
+    cached = _video_cache.get(key)
+    if cached:
+        return cached
+    query = f"{artist} {title} official music video".strip()
+    result = await asyncio.to_thread(_extract_muted_video_sync, query)
+    if not result:
+        result = await asyncio.to_thread(_extract_muted_video_sync, f"{artist} {title} visualizer".strip())
+    if result:
+        _video_cache.set(key, result)
+    return result
+
+
+def get_cached_stream_by_key(cache_key: str) -> dict[str, Any] | None:
+    return _by_id_cache.get(cache_key)
+
+
+def get_cached_headers(stream_url: str) -> dict[str, str]:
+    for cache in (_stream_cache, _video_cache, _by_id_cache):
+        for _, entry in getattr(cache, "_store", {}).values():
+            if entry.get("url") == stream_url:
+                headers = entry.get("http_headers") or {}
+                return {str(k): str(v) for k, v in headers.items()}
+    return {}
+
+
+def clear_audio_cache() -> int:
+    return _stream_cache.clear() + _video_cache.clear() + _by_id_cache.clear()

@@ -1,0 +1,130 @@
+import { Track } from "../types/music";
+
+class AudioEngine {
+  private audio: HTMLAudioElement;
+  private preloadAudio: HTMLAudioElement;
+  private preloadedUrl: string | null = null;
+  private fadeTimer: number | null = null;
+
+  constructor() {
+    this.audio = new Audio();
+    this.audio.preload = "auto";
+    this.preloadAudio = new Audio();
+    this.preloadAudio.preload = "auto";
+    this.preloadAudio.muted = true;
+  }
+
+  get element(): HTMLAudioElement {
+    return this.audio;
+  }
+
+  preloadNext(url: string): void {
+    if (!url || this.preloadedUrl === url) return;
+    this.preloadedUrl = url;
+    this.preloadAudio.src = url;
+    this.preloadAudio.load();
+  }
+
+  load(url: string, autoplay = true, crossfadeSeconds = 0): Promise<void> {
+    if (this.fadeTimer) {
+      window.clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    this.audio.src = url;
+    if (!autoplay) return Promise.resolve();
+
+    const startPlayback = (): Promise<void> => {
+      if (crossfadeSeconds > 0) {
+        this.audio.volume = 0.05;
+        return this.audio.play().then(() => {
+          const steps = 16;
+          const intervalMs = Math.max(40, (crossfadeSeconds * 1000) / steps);
+          let step = 0;
+          this.fadeTimer = window.setInterval(() => {
+            step += 1;
+            this.audio.volume = Math.min(1, step / steps);
+            if (step >= steps && this.fadeTimer) {
+              window.clearInterval(this.fadeTimer);
+              this.fadeTimer = null;
+            }
+          }, intervalMs);
+        });
+      }
+      this.audio.volume = 1;
+      return this.audio.play();
+    };
+
+    return startPlayback();
+  }
+
+  play(): Promise<void> {
+    return this.audio.play();
+  }
+
+  pause(): void {
+    this.audio.pause();
+  }
+
+  seek(time: number): void {
+    if (Number.isFinite(time) && time >= 0) {
+      this.audio.currentTime = time;
+    }
+  }
+
+  async setSinkId(deviceId: string): Promise<boolean> {
+    const el = this.audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof el.setSinkId !== "function") return false;
+    try {
+      await el.setSinkId(deviceId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  updateMediaSession(
+    track: Track | null,
+    handlers: {
+      onPlay: () => void;
+      onPause: () => void;
+      onPrev: () => void;
+      onNext: () => void;
+      onSeek?: (time: number) => void;
+    }
+  ): void {
+    if (!("mediaSession" in navigator) || !track) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      artwork: track.cover
+        ? [
+            { src: track.cover, sizes: "256x256", type: "image/jpeg" },
+            { src: track.cover, sizes: "512x512", type: "image/jpeg" },
+          ]
+        : [],
+    });
+
+    const safeSet = (action: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, fn);
+      } catch {
+        // Some browsers do not implement every Media Session action.
+      }
+    };
+
+    safeSet("play", handlers.onPlay);
+    safeSet("pause", handlers.onPause);
+    safeSet("previoustrack", handlers.onPrev);
+    safeSet("nexttrack", handlers.onNext);
+    if (handlers.onSeek) {
+      safeSet("seekto", (details) => {
+        if (typeof details.seekTime === "number") {
+          handlers.onSeek?.(details.seekTime);
+        }
+      });
+    }
+  }
+}
+
+export const audioEngine = new AudioEngine();

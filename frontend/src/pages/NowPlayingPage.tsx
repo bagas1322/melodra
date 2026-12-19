@@ -1,0 +1,1009 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Columns2, Disc3, Square } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { FORMAT_DURATION } from "../data/constants";
+import { fetchVideoStream } from "../services/api";
+import { useMelodra } from "../store/useMelodraStore";
+import { DesktopPlayerLayout } from "../types/music";
+import {
+  ChevronDownIcon,
+  HeartIcon,
+  MoreIcon,
+  NextIcon,
+  PauseIcon,
+  PlayIcon,
+  PrevIcon,
+  QueueIcon,
+  RepeatIcon,
+  ShuffleIcon,
+} from "../components/common/Icons";
+import { EmptyState, LoadingState } from "../components/common/StateViews";
+import { QueueDrawer } from "../components/player/QueueDrawer";
+import { TrackMenu } from "../components/player/TrackMenu";
+import { VinylCD } from "../components/player/VinylCD";
+
+type MediaMode = "cover" | "lyrics" | "video";
+
+export const NowPlayingPage: React.FC = () => {
+  const navigate = useNavigate();
+  const {
+    currentTrack,
+    isPlaying,
+    isLoadingStream,
+    streamError,
+    currentTime,
+    duration,
+    shuffle,
+    repeat,
+    lyrics,
+    isLoadingLyrics,
+    settings,
+    updateSettings,
+    togglePlay,
+    seek,
+    playNext,
+    playPrev,
+    toggleShuffle,
+    cycleRepeat,
+    isLiked,
+    toggleLike,
+  } = useMelodra();
+
+  const isId = settings.language === "id";
+  const [mediaMode, setMediaMode] = useState<MediaMode>(settings.defaultMediaView);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [isLandscape, setIsLandscape] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.matchMedia("(orientation: landscape)").matches : false
+  );
+  const activeLyricRef = useRef<HTMLButtonElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(orientation: landscape)");
+    const onChange = (e: MediaQueryListEvent) => setIsLandscape(e.matches);
+    setIsLandscape(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  const desktopLayout = settings.desktopPlayerLayout;
+  const mobileStyle = settings.mobilePlayerStyle;
+  const landscapePref = settings.mobileLandscapeLayout;
+
+  useEffect(() => {
+    setMediaMode(settings.defaultMediaView);
+    setVideoUrl(null);
+    setVideoError(null);
+  }, [currentTrack?.id, settings.defaultMediaView]);
+
+  useEffect(() => {
+    if (mediaMode !== "video" || !currentTrack || videoUrl) return;
+    setVideoLoading(true);
+    setVideoError(null);
+    fetchVideoStream(currentTrack)
+      .then((res) => setVideoUrl(res.url))
+      .catch(() =>
+        setVideoError(
+          isId
+            ? "Video visual belum tersedia untuk lagu ini."
+            : "Visual video is not available for this track."
+        )
+      )
+      .finally(() => setVideoLoading(false));
+  }, [mediaMode, currentTrack?.id, videoUrl, isId]);
+
+  // Keep muted <video> strictly synced with main <audio> play/pause state.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || mediaMode !== "video") return;
+    if (isPlaying) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [isPlaying, mediaMode, videoUrl]);
+
+  const activeLyricIndex = useMemo(() => {
+    if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
+    let idx = -1;
+    for (let i = 0; i < lyrics.lines.length; i++) {
+      if (lyrics.lines[i].time <= currentTime + 0.25) idx = i;
+      else break;
+    }
+    return idx;
+  }, [lyrics, currentTime]);
+
+  useEffect(() => {
+    if (mediaMode === "lyrics" && activeLyricRef.current) {
+      activeLyricRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [activeLyricIndex, mediaMode]);
+
+  if (!currentTrack) {
+    return (
+      <div className="min-h-[80dvh] w-full flex flex-col px-6 py-8 max-w-2xl mx-auto">
+        <button
+          type="button"
+          onClick={() => navigate("/home")}
+          className="w-11 h-11 rounded-full border flex items-center justify-center mb-8 cursor-pointer"
+          style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          aria-label="Kembali"
+        >
+          <ChevronDownIcon size={20} />
+        </button>
+        <EmptyState
+          title={isId ? "Belum ada lagu diputar" : "Nothing playing yet"}
+          description={
+            isId
+              ? "Pilih lagu dari Beranda atau Cari untuk membuka pemutar penuh."
+              : "Pick a track from Home or Search to open the full player."
+          }
+          actionLabel={isId ? "Buka Beranda" : "Go to Home"}
+          onAction={() => navigate("/home")}
+        />
+      </div>
+    );
+  }
+
+  const liked = isLiked(currentTrack.id);
+  const activeLyricText =
+    activeLyricIndex >= 0 ? lyrics?.lines[activeLyricIndex]?.text || "" : lyrics?.lines[0]?.text || "";
+
+  const renderMutedVideo = () => {
+    if (videoLoading) {
+      return <LoadingState label={isId ? "Memuat video visual..." : "Loading visual video..."} />;
+    }
+    if (videoError) {
+      return (
+        <div className="text-center space-y-2 max-w-xs px-4">
+          <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
+            {videoError}
+          </p>
+          <button
+            type="button"
+            onClick={() => setMediaMode("cover")}
+            className="px-4 min-h-[38px] rounded-full border text-xs font-medium cursor-pointer"
+            style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+          >
+            {isId ? "Kembali ke Cover" : "Back to Cover"}
+          </button>
+        </div>
+      );
+    }
+    if (!videoUrl) return null;
+    return (
+      <div
+        className="w-full max-w-2xl max-h-full aspect-video rounded-2xl overflow-hidden border bg-black"
+        style={{ borderColor: "var(--border)" }}
+      >
+        <video
+          ref={videoRef}
+          src={videoUrl}
+          muted
+          loop
+          playsInline
+          autoPlay={isPlaying}
+          className="w-full h-full object-cover"
+        />
+      </div>
+    );
+  };
+
+  const renderLyricsList = (compact = false) => {
+    if (isLoadingLyrics) {
+      return <LoadingState label={isId ? "Mengambil lirik..." : "Loading lyrics..."} />;
+    }
+    if (!lyrics || lyrics.lines.length === 0) {
+      return (
+        <div className="py-16 flex flex-col items-center justify-center text-center gap-2">
+          <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
+            {isId ? "Lirik belum tersedia" : "Lyrics not available"}
+          </p>
+          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            {isId ? "LRCLIB tidak menemukan lirik untuk lagu ini." : "LRCLIB did not return lyrics for this track."}
+          </p>
+        </div>
+      );
+    }
+    return (
+      <div className={compact ? "space-y-3.5 py-6" : "space-y-4 py-6"}>
+        {lyrics.lines.map((line, idx) => {
+          const isActive = lyrics.synced && idx === activeLyricIndex;
+          return (
+            <button
+              key={`${idx}-${line.time}`}
+              ref={isActive ? activeLyricRef : null}
+              type="button"
+              onClick={() => lyrics.synced && seek(line.time)}
+              className={`block w-full text-left font-display leading-snug origin-left transition-all duration-300 cursor-pointer ${
+                isActive
+                  ? "text-2xl font-bold my-3 scale-[1.02] opacity-100"
+                  : "text-lg font-medium opacity-40 hover:opacity-70"
+              }`}
+              style={{ color: "var(--text-primary)" }}
+            >
+              {line.text || "..."}
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderPlayButton = (sizeClass = "w-16 h-16") => (
+    <motion.button
+      type="button"
+      whileTap={{ scale: 0.92 }}
+      onClick={togglePlay}
+      aria-label={isPlaying ? "Jeda lagu" : "Putar lagu"}
+      className={`relative ${sizeClass} rounded-full flex items-center justify-center cursor-pointer`}
+      style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+    >
+      {isLoadingStream && (
+        <span
+          className="absolute inset-0 rounded-full border-2 animate-spin pointer-events-none"
+          style={{ borderColor: "transparent", borderTopColor: "var(--accent-ink)" }}
+        />
+      )}
+      {isPlaying ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
+    </motion.button>
+  );
+
+  const renderTransport = (primaryText: string, secondaryText: string) => (
+    <div className="space-y-3">
+      {streamError && (
+        <div
+          className="px-3.5 py-2.5 rounded-lg border text-xs leading-relaxed"
+          style={{
+            backgroundColor: "var(--surface)",
+            borderColor: "var(--accent)",
+            color: "var(--text-primary)",
+          }}
+          role="alert"
+        >
+          {streamError}
+        </div>
+      )}
+
+      <div className="space-y-1">
+        <input
+          type="range"
+          min={0}
+          max={Math.max(duration, 1)}
+          step={0.5}
+          value={Math.min(currentTime, Math.max(duration, 1))}
+          onChange={(e) => seek(Number(e.target.value))}
+          className="melodra-range"
+          aria-label="Posisi lagu"
+        />
+        <div className="flex items-center justify-between text-xs tabular-nums" style={{ color: secondaryText }}>
+          <span>{FORMAT_DURATION(currentTime)}</span>
+          <span>{isLoadingStream ? (isId ? "Buffering..." : "Buffering...") : FORMAT_DURATION(duration)}</span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          onClick={toggleShuffle}
+          aria-label="Acak antrean"
+          aria-pressed={shuffle}
+          className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
+          style={{ color: shuffle ? "var(--accent)" : secondaryText }}
+        >
+          <ShuffleIcon size={20} />
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          onClick={playPrev}
+          aria-label="Lagu sebelumnya"
+          className="w-12 h-12 rounded-full flex items-center justify-center cursor-pointer"
+          style={{ color: primaryText }}
+        >
+          <PrevIcon size={24} />
+        </motion.button>
+
+        {renderPlayButton()}
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          onClick={playNext}
+          aria-label="Lagu berikutnya"
+          className="w-12 h-12 rounded-full flex items-center justify-center cursor-pointer"
+          style={{ color: primaryText }}
+        >
+          <NextIcon size={24} />
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          onClick={cycleRepeat}
+          aria-label={`Ulang: ${repeat}`}
+          className="relative w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
+          style={{ color: repeat !== "off" ? "var(--accent)" : secondaryText }}
+        >
+          <RepeatIcon size={20} />
+          {repeat === "one" && <span className="absolute -bottom-0.5 text-[10px] font-bold">1</span>}
+        </motion.button>
+      </div>
+    </div>
+  );
+
+  const isCoverModeMobile = false;
+  const mobilePrimary = "var(--text-primary)";
+  const mobileSecondary = "var(--text-secondary)";
+  const mobileZoneBg = "var(--bg)";
+
+  const desktopLayoutOptions: { id: DesktopPlayerLayout; label: string; Icon: typeof Square }[] = [
+    { id: "centered", label: isId ? "Tengah" : "Center", Icon: Square },
+    { id: "split", label: "Split", Icon: Columns2 },
+    { id: "vinyl", label: "CD / Vinyl", Icon: Disc3 },
+  ];
+
+  return (
+    <>
+      {/* Desktop / Window Layout (>= 1024px) inside main area so Left Sidebar stays visible */}
+      <div className="hidden lg:flex flex-col min-h-dvh px-8 xl:px-12 py-6 max-w-6xl mx-auto w-full">
+        <header className="flex items-center justify-between gap-4 pb-6 shrink-0">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              aria-label="Kembali"
+              className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+            >
+              <ChevronDownIcon size={18} />
+            </button>
+            <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--text-secondary)" }}>
+              {isId ? "Sedang Diputar" : "Now Playing"}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {/* Desktop-only layout switcher */}
+            <div
+              className="inline-flex p-1 rounded-full border"
+              style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+            >
+              {desktopLayoutOptions.map(({ id, label, Icon }) => {
+                const active = desktopLayout === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => updateSettings({ desktopPlayerLayout: id })}
+                    className="relative inline-flex items-center gap-1.5 px-3 min-h-[32px] rounded-full text-xs font-medium cursor-pointer"
+                    style={{ color: active ? "var(--bg)" : "var(--text-secondary)" }}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="desktop-layout-switcher"
+                        transition={{ type: "spring", stiffness: 440, damping: 32 }}
+                        className="absolute inset-0 rounded-full"
+                        style={{ backgroundColor: "var(--text-primary)" }}
+                      />
+                    )}
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      <Icon size={13} />
+                      <span>{label}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate("/share-lyrics")}
+              className="px-3.5 min-h-[38px] rounded-full border text-xs font-semibold cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+            >
+              {isId ? "Bagikan Lirik" : "Share Lyrics"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setQueueOpen(true)}
+              className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              aria-label={isId ? "Buka antrean" : "Open queue"}
+            >
+              <QueueIcon size={17} />
+            </button>
+          </div>
+        </header>
+
+        {desktopLayout === "centered" ? (
+          <div className="flex-1 flex flex-col items-center justify-center max-w-xl mx-auto w-full gap-6 py-2">
+            <div className="w-full max-w-[360px] aspect-square flex items-center justify-center">
+              {mediaMode === "video" ? (
+                renderMutedVideo()
+              ) : mediaMode === "lyrics" ? (
+                <div
+                  className="w-full h-full overflow-y-auto no-scrollbar px-5 rounded-2xl border"
+                  style={{
+                    backgroundColor: "var(--surface)",
+                    borderColor: "var(--border)",
+                    maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+                    WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+                  }}
+                >
+                  {renderLyricsList(true)}
+                </div>
+              ) : (
+                <img
+                  src={currentTrack.cover}
+                  alt={currentTrack.album || currentTrack.title}
+                  className="w-full h-full rounded-2xl object-cover border"
+                  style={{ borderColor: "var(--border)" }}
+                />
+              )}
+            </div>
+
+            <div className="w-full space-y-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h1 className="font-display text-3xl font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                    {currentTrack.title}
+                  </h1>
+                  <p className="text-base truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                    {currentTrack.artist}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleLike(currentTrack)}
+                    className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
+                    style={{ color: liked ? "var(--accent)" : "var(--text-secondary)" }}
+                  >
+                    <HeartIcon size={22} filled={liked} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuOpen((o) => !o)}
+                    className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
+                    style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+                  >
+                    <MoreIcon size={20} />
+                  </button>
+                  <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
+                </div>
+              </div>
+
+              {renderTransport("var(--text-primary)", "var(--text-secondary)")}
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 grid grid-cols-12 gap-8 xl:gap-12 items-center min-h-0">
+            {/* Left Media: Cover / Muted Video / Rotating Vinyl CD */}
+            <div className="col-span-6 flex flex-col items-center justify-center gap-6">
+              {mediaMode === "video" ? (
+                renderMutedVideo()
+              ) : desktopLayout === "vinyl" ? (
+                <VinylCD cover={currentTrack.cover} title={currentTrack.title} isPlaying={isPlaying} />
+              ) : (
+                <div className="w-full max-w-[390px] aspect-square rounded-2xl overflow-hidden border" style={{ borderColor: "var(--border)" }}>
+                  <img
+                    src={currentTrack.cover}
+                    alt={currentTrack.album || currentTrack.title}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+
+              <div className="w-full max-w-[390px] space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h1 className="font-display text-2xl font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                      {currentTrack.title}
+                    </h1>
+                    <p className="text-sm truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                      {currentTrack.artist}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleLike(currentTrack)}
+                      className="w-10 h-10 rounded-full flex items-center justify-center cursor-pointer"
+                      style={{ color: liked ? "var(--accent)" : "var(--text-secondary)" }}
+                    >
+                      <HeartIcon size={20} filled={liked} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMenuOpen((o) => !o)}
+                      className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer"
+                      style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+                    >
+                      <MoreIcon size={18} />
+                    </button>
+                    <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
+                  </div>
+                </div>
+                {renderTransport("var(--text-primary)", "var(--text-secondary)")}
+              </div>
+            </div>
+
+            {/* Right Synced Lyrics panel */}
+            <div
+              className="col-span-6 h-[68dvh] rounded-2xl border overflow-y-auto no-scrollbar px-7 py-12"
+              style={{
+                backgroundColor: "var(--surface)",
+                borderColor: "var(--border)",
+                maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+                WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+              }}
+            >
+              {renderLyricsList()}
+            </div>
+          </div>
+        )}
+
+        {/* Desktop bottom media mode switcher */}
+        <div className="flex justify-center pt-5 shrink-0">
+          <div
+            className="inline-flex p-1 rounded-full border"
+            style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+          >
+            {(
+              [
+                { id: "cover", label: desktopLayout === "vinyl" ? "Vinyl" : "Cover" },
+                { id: "lyrics", label: isId ? "Lirik" : "Lyrics" },
+                { id: "video", label: "Video" },
+              ] as const
+            ).map((mode) => {
+              const active = mediaMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setMediaMode(mode.id)}
+                  className="relative px-4 min-h-[34px] rounded-full text-xs font-semibold cursor-pointer"
+                  style={{ color: active ? "var(--bg)" : "var(--text-secondary)" }}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="now-playing-desktop-mode"
+                      transition={{ type: "spring", stiffness: 440, damping: 32 }}
+                      className="absolute inset-0 rounded-full"
+                      style={{ backgroundColor: "var(--text-primary)" }}
+                    />
+                  )}
+                  <span className="relative z-10">{mode.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile dim backdrop */}
+      <motion.div
+        key="now-playing-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.22 }}
+        className="lg:hidden fixed inset-0 z-49 bg-black/60 pointer-events-none"
+      />
+
+      {/* Mobile Full Screen Layout (< 1024px) with expand-scale, fade & swipe down */}
+      <motion.div
+        key="now-playing-mobile"
+        initial={{ y: "12%", scale: 0.94, opacity: 0 }}
+        animate={{ y: 0, scale: 1, opacity: 1 }}
+        exit={{ y: "12%", scale: 0.94, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.85 }}
+        drag="y"
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.35 }}
+        onDragEnd={(_, info) => {
+          if (info.offset.y > 120 || info.velocity.y > 600) {
+            navigate(-1);
+          }
+        }}
+        className="lg:hidden fixed inset-0 z-50 h-[100dvh] w-full flex flex-col overflow-hidden"
+        style={{ backgroundColor: "var(--bg)", willChange: "transform, opacity" }}
+      >
+        {isLandscape ? (
+          /* Mobile Landscape 2-column mode */
+          <div
+            className="flex-1 min-h-0 grid grid-cols-12 gap-4 px-5 py-3"
+            style={{
+              paddingLeft: "calc(1.25rem + env(safe-area-inset-left, 0px))",
+              paddingRight: "calc(1.25rem + env(safe-area-inset-right, 0px))",
+              paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))",
+              paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))",
+            }}
+          >
+            {landscapePref !== "lyrics" && (
+              <div
+                className={`${
+                  landscapePref === "cover" ? "col-span-12" : "col-span-5"
+                } flex items-center justify-center min-h-0`}
+              >
+                {mobileStyle === "vinyl" ? (
+                  <div className="w-full max-w-[260px]">
+                    <VinylCD cover={currentTrack.cover} title={currentTrack.title} isPlaying={isPlaying} />
+                  </div>
+                ) : (
+                  <div
+                    className="h-full max-h-[80dvh] aspect-square rounded-2xl overflow-hidden border"
+                    style={{ borderColor: "var(--border)" }}
+                  >
+                    <img src={currentTrack.cover} alt={currentTrack.title} className="w-full h-full object-cover" />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {landscapePref !== "cover" && (
+              <div
+                className={`${
+                  landscapePref === "lyrics" ? "col-span-12" : "col-span-7"
+                } flex flex-col justify-between min-h-0 gap-2`}
+              >
+                <div className="flex items-center justify-between gap-2 shrink-0">
+                  <div className="min-w-0">
+                    <h1 className="font-display text-lg font-bold truncate" style={{ color: "var(--text-primary)" }}>
+                      {currentTrack.title}
+                    </h1>
+                    <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
+                      {currentTrack.artist}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleLike(currentTrack)}
+                      className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+                      style={{ color: liked ? "var(--accent)" : "var(--text-primary)" }}
+                    >
+                      <HeartIcon size={18} filled={liked} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(-1)}
+                      aria-label="Tutup"
+                      className="w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer"
+                      style={{ borderColor: "var(--border)", color: "var(--text-primary)" }}
+                    >
+                      <ChevronDownIcon size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-2"
+                  style={{
+                    maskImage: "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
+                    WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
+                  }}
+                >
+                  {renderLyricsList(true)}
+                </div>
+
+                <div className="shrink-0">{renderTransport("var(--text-primary)", "var(--text-secondary)")}</div>
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
+        {/* Header zone (floats subtly over edge-to-edge cover in classic mode) */}
+        <header
+          className={`shrink-0 flex items-center justify-between gap-2 px-4 pb-2 ${
+            mediaMode === "cover" && mobileStyle === "classic"
+              ? "absolute inset-x-0 top-0 z-30 bg-transparent"
+              : "relative z-20"
+          }`}
+          style={{
+            backgroundColor:
+              mediaMode === "cover" && mobileStyle === "classic" ? "transparent" : mobileZoneBg,
+            paddingTop: "calc(0.8rem + env(safe-area-inset-top, 0px))",
+          }}
+        >
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={() => navigate(-1)}
+            aria-label={isId ? "Tutup pemutar" : "Close player"}
+            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer border"
+            style={{
+              borderColor:
+                mediaMode === "cover" && mobileStyle === "classic"
+                  ? "rgba(255,255,255,0.22)"
+                  : "var(--border)",
+              backgroundColor:
+                mediaMode === "cover" && mobileStyle === "classic"
+                  ? "rgba(0,0,0,0.45)"
+                  : "var(--surface)",
+              color:
+                mediaMode === "cover" && mobileStyle === "classic" ? "#F2EFE9" : mobilePrimary,
+            }}
+          >
+            <ChevronDownIcon size={20} />
+          </motion.button>
+
+          <span
+            className="text-[11px] font-semibold uppercase tracking-widest px-3 py-1 rounded-full"
+            style={{
+              color:
+                mediaMode === "cover" && mobileStyle === "classic" ? "#F2EFE9" : mobileSecondary,
+              backgroundColor:
+                mediaMode === "cover" && mobileStyle === "classic"
+                  ? "rgba(0,0,0,0.35)"
+                  : "transparent",
+              textShadow:
+                mediaMode === "cover" && mobileStyle === "classic"
+                  ? "0 1px 6px rgba(0,0,0,0.6)"
+                  : "none",
+            }}
+          >
+            {isId ? "Sedang Diputar" : "Now Playing"}
+          </span>
+
+          <div className="w-11" aria-hidden="true" />
+        </header>
+
+        {/* Middle zone: strict flex clipping */}
+        <main className="flex-1 min-h-0 w-full relative overflow-hidden z-10">
+          <AnimatePresence mode="wait" initial={false}>
+            {mediaMode === "cover" && mobileStyle === "vinyl" && (
+              <motion.div
+                key="mob-vinyl"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="w-full h-full flex items-center justify-center px-6 py-4"
+              >
+                <VinylCD cover={currentTrack.cover} title={currentTrack.title} isPlaying={isPlaying} />
+              </motion.div>
+            )}
+
+            {mediaMode === "cover" && mobileStyle === "canvas" && (
+              <motion.div
+                key="mob-canvas"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="w-full h-full flex flex-col justify-between overflow-hidden"
+              >
+                <div className="relative flex-1 min-h-0 flex items-center justify-center px-4 pt-2">
+                  {currentTrack.cover && (
+                    <motion.img
+                      layoutId="melodra-active-artwork"
+                      src={currentTrack.cover}
+                      alt={currentTrack.title}
+                      className="w-full h-full object-cover rounded-2xl"
+                    />
+                  )}
+                  <div
+                    className="absolute inset-x-0 bottom-0 h-28 pointer-events-none"
+                    style={{
+                      background: "linear-gradient(180deg, transparent 0%, var(--bg) 100%)",
+                    }}
+                  />
+                </div>
+                {activeLyricText && (
+                  <div className="px-6 pb-2 pt-1 shrink-0">
+                    <p
+                      className="font-display text-lg font-bold leading-snug line-clamp-2"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      {activeLyricText}
+                    </p>
+                  </div>
+                )}
+              </motion.div>
+            )}
+
+            {mediaMode === "cover" && mobileStyle === "classic" && (
+              <motion.div
+                key="mob-soft-fade-cover"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.24 }}
+                className="w-full h-full relative overflow-hidden"
+              >
+                {currentTrack.cover && (
+                  <motion.img
+                    layoutId="melodra-active-artwork"
+                    src={currentTrack.cover}
+                    alt={currentTrack.title}
+                    className="w-full h-full object-cover object-top"
+                  />
+                )}
+                {/* Smooth top scrim for header legibility + bottom soft fade straight into var(--bg) */}
+                <div
+                  className="absolute inset-x-0 top-0 h-28 pointer-events-none"
+                  style={{
+                    background: "linear-gradient(180deg, rgba(0,0,0,0.5) 0%, transparent 100%)",
+                  }}
+                />
+                <div
+                  className="absolute inset-x-0 bottom-0 h-44 pointer-events-none"
+                  style={{
+                    background: "linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--bg) 60%, transparent) 55%, var(--bg) 100%)",
+                  }}
+                />
+              </motion.div>
+            )}
+
+            {mediaMode === "lyrics" && (
+              <motion.div
+                key="mob-lyrics"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.22 }}
+                className="h-full w-full overflow-y-auto no-scrollbar px-6 py-16"
+                style={{
+                  maskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+                  WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+                }}
+              >
+                {renderLyricsList()}
+              </motion.div>
+            )}
+
+            {mediaMode === "video" && (
+              <motion.div
+                key="mob-video"
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                className="w-full h-full flex items-center justify-center px-4 py-4"
+              >
+                {renderMutedVideo()}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+
+        {/* Bottom control zone */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, delay: 0.08, ease: "easeOut" }}
+          className="shrink-0 relative z-20 px-5 pt-3"
+          style={{
+            backgroundColor: mobileZoneBg,
+            paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
+            willChange: "transform, opacity",
+          }}
+        >
+          <div className="max-w-xl mx-auto w-full space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h1 className="font-display text-2xl font-bold truncate" style={{ color: mobilePrimary }}>
+                  {currentTrack.title}
+                </h1>
+                <p className="text-sm truncate mt-0.5" style={{ color: mobileSecondary }}>
+                  {currentTrack.artist}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0 relative">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => toggleLike(currentTrack)}
+                  className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
+                  style={{ color: liked ? "var(--accent)" : mobilePrimary }}
+                >
+                  <HeartIcon size={22} filled={liked} />
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => setMenuOpen((o) => !o)}
+                  className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
+                  style={{
+                    borderColor: isCoverModeMobile ? "rgba(255,255,255,0.2)" : "var(--border)",
+                    backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
+                    color: mobilePrimary,
+                  }}
+                >
+                  <MoreIcon size={20} />
+                </motion.button>
+                <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
+              </div>
+            </div>
+
+            {renderTransport(mobilePrimary, mobileSecondary)}
+
+            <div className="flex items-center justify-between gap-2 pt-1.5">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={() => navigate("/share-lyrics")}
+                className="px-3 min-h-[38px] rounded-full border text-[11px] font-semibold cursor-pointer shrink-0"
+                style={{
+                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "var(--border)",
+                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
+                  color: mobilePrimary,
+                }}
+              >
+                {isId ? "Lirik" : "Share"}
+              </motion.button>
+
+              <div
+                className="inline-flex p-1 rounded-full border"
+                style={{
+                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "var(--border)",
+                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.55)" : "var(--surface)",
+                }}
+                role="tablist"
+              >
+                {(
+                  [
+                    { id: "cover", label: "Cover" },
+                    { id: "lyrics", label: isId ? "Lirik" : "Lyrics" },
+                    { id: "video", label: "Video" },
+                  ] as const
+                ).map((mode) => {
+                  const active = mediaMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setMediaMode(mode.id)}
+                      className="relative px-3.5 min-h-[32px] rounded-full text-xs font-semibold cursor-pointer"
+                      style={{
+                        color: active ? (isCoverModeMobile ? "#111110" : "var(--bg)") : mobileSecondary,
+                      }}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="now-playing-mobile-mode"
+                          transition={{ type: "spring", stiffness: 440, damping: 32 }}
+                          className="absolute inset-0 rounded-full"
+                          style={{ backgroundColor: isCoverModeMobile ? "#F2EFE9" : "var(--text-primary)" }}
+                        />
+                      )}
+                      <span className="relative z-10">{mode.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={() => setQueueOpen(true)}
+                aria-label={isId ? "Buka antrean" : "Open queue"}
+                className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+                style={{
+                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "var(--border)",
+                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
+                  color: mobilePrimary,
+                }}
+              >
+                <QueueIcon size={17} />
+              </motion.button>
+            </div>
+          </div>
+        </motion.div>
+        </>
+        )}
+      </motion.div>
+
+      <QueueDrawer open={queueOpen} onClose={() => setQueueOpen(false)} />
+    </>
+  );
+};

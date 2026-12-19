@@ -1,0 +1,314 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="obsidian-soft"],
+[data-theme="soft-dark"] {
+  --bg: #111110;
+  --surface: #191917;
+  --surface-raised: #22221f;
+  --border: #2a2a27;
+  --text-primary: #f2efe9;
+  --text-secondary: #9a9891;
+  --accent: #c84b31;
+  --accent-ink: #f8f6f2;
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --text-scale: 1;
+}
+
+[data-theme="matte-charcoal"],
+[data-theme="matte-black"] {
+  --bg: #141517;
+  --surface: #1c1e21;
+  --surface-raised: #25282c;
+  --border: #2c2f33;
+  --text-primary: #f0f2f5;
+  --text-secondary: #8d949e;
+  --accent-ink: #f8f6f2;
+}
+
+[data-theme="warm-paper"],
+[data-theme="light-paper"] {
+  --bg: #f5f2eb;
+  --surface: #ffffff;
+  --surface-raised: #ece7dc;
+  --border: #e4dfd4;
+  --text-primary: #181816;
+  --text-secondary: #6a6760;
+  --accent-ink: #f8f6f2;
+}
+
+[data-theme="pure-mist"] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-raised: #e9ecf0;
+  --border: #e2e5e9;
+  --text-primary: #17181a;
+  --text-secondary: #666a73;
+  --accent-ink: #f8f6f2;
+}
+
+[data-accent="vermilion"] {
+  --accent: #c84b31;
+  --accent-ink: #f8f6f2;
+}
+
+[data-accent="sage"] {
+  --accent: #4a6b5d;
+  --accent-ink: #f8f6f2;
+}
+
+[data-accent="cobalt"],
+[data-accent="ink"] {
+  --accent: #3b5b7e;
+  --accent-ink: #f8f6f2;
+}
+
+[data-accent="rose"] {
+  --accent: #a45a68;
+  --accent-ink: #f8f6f2;
+}
+
+[data-accent="amber"] {
+  --accent: #c47f2b;
+  --accent-ink: #181614;
+}
+
+[data-accent="mono"] {
+  --accent: #f2efe9;
+  --accent-ink: #181816;
+}
+
+[data-theme="warm-paper"][data-accent="mono"],
+[data-theme="light-paper"][data-accent="mono"],
+[data-theme="pure-mist"][data-accent="mono"] {
+  --accent: #181816;
+  --accent-ink: #f5f2eb;
+}
+
+/* Global Liquid Glass 27 token overrides (affects every card, input, button, chip, drawer & bar) */
+[data-material="liquid"] {
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-raised: rgba(255, 255, 255, 0.11);
+  --border: rgba(255, 255, 255, 0.16);
+}
+
+[data-theme="warm-paper"][data-material="liquid"],
+[data-theme="light-paper"][data-material="liquid"],
+[data-theme="pure-mist"][data-material="liquid"] {
+  --surface: rgba(255, 255, 255, 0.5);
+  --surface-raised: rgba(255, 255, 255, 0.72);
+  --border: rgba(24, 24, 22, 0.12);
+}
+
+[data-font="sans"] {
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="condensed"] {
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Barlow Condensed", "DM Sans", sans-serif;
+}
+
+[data-font="serif"] {
+  --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Newsreader", Georgia, serif;
+}
+
+[data-scale="sm"] {
+  --text-scale: 0.92;
+}
+
+[data-scale="md"] {
+  --text-scale: 1;
+}
+
+[data-scale="lg"] {
+  --text-scale: 1.09;
+}
+
+@layer base {
+  html {
+    font-size: calc(16px * var(--text-scale));
+    background-color: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text-primary);
+    margin: 0;
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Thin transparent scrollbar across desktop and drawers instead of thick browser defaults */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: rgba(154, 152, 145, 0.28) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: rgba(154, 152, 145, 0.3);
+}
+
+/* Global Liquid Glass 27 surface refraction across every surface & chrome element */
+[data-material="liquid"] .melodra-glass,
+[data-material="liquid"] .liquid-surface,
+[data-material="liquid"] [style*="var(--surface)"] {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.25), 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+[data-theme="warm-paper"][data-material="liquid"] .melodra-glass,
+[data-theme="warm-paper"][data-material="liquid"] .liquid-surface,
+[data-theme="warm-paper"][data-material="liquid"] [style*="var(--surface)"],
+[data-theme="light-paper"][data-material="liquid"] .melodra-glass,
+[data-theme="light-paper"][data-material="liquid"] .liquid-surface,
+[data-theme="light-paper"][data-material="liquid"] [style*="var(--surface)"],
+[data-theme="pure-mist"][data-material="liquid"] .melodra-glass,
+[data-theme="pure-mist"][data-material="liquid"] .liquid-surface,
+[data-theme="pure-mist"][data-material="liquid"] [style*="var(--surface)"] {
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 8px 28px rgba(0, 0, 0, 0.08);
+}
+
+/* Keep solid inner buttons/track items free of redundant heavy outer shadow */
+[data-material="liquid"] input[type="range"] {
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Range scrubber styled cleanly without browser default chrome */
+input[type="range"].melodra-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+  height: 24px;
+}
+
+input[type="range"].melodra-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+input[type="range"].melodra-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+input[type="range"].melodra-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  margin-top: -5px;
+  transition: transform 0.14s ease;
+}
+
+input[type="range"].melodra-range:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+}
+
+input[type="range"].melodra-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+}
+
+/* Reserve space for the mobile floating pill navbar + optional stacked miniplayer + safe area */
+.pb-mobile-nav {
+  padding-bottom: calc(9.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+@keyframes vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-disc-spin {
+  animation: vinyl-spin 14s linear infinite;
+}
+
+.vinyl-disc-paused {
+  animation-play-state: paused;
+}
+
+@media (min-width: 1024px) {
+  .pb-mobile-nav {
+    padding-bottom: 6rem;
+  }
+}

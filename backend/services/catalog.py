@@ -1,0 +1,395 @@
+from typing import Any
+
+import httpx
+
+from cache import TTLCache, make_key
+
+_catalog_cache: TTLCache[Any] = TTLCache(default_ttl=900, max_size=200)
+
+DEEZER_BASE = "https://api.deezer.com"
+ITUNES_BASE = "https://itunes.apple.com"
+
+GENRE_QUERIES: dict[str, str] = {
+    "pop": "pop indonesia hits",
+    "indie": "indie indonesia",
+    "rnb": "r&b soul",
+    "hip-hop": "hip hop rap",
+    "dj-remix": "dj remix viral",
+    "acoustic": "acoustic indonesia",
+}
+
+
+def _normalize_deezer_track(raw: dict[str, Any], genre: str = "") -> dict[str, Any]:
+    album = raw.get("album") or {}
+    artist = raw.get("artist") or {}
+    cover = (
+        album.get("cover_xl")
+        or album.get("cover_big")
+        or album.get("cover_medium")
+        or ""
+    )
+    return {
+        "id": f"dz_{raw.get('id')}",
+        "title": raw.get("title_short") or raw.get("title") or "Unknown Title",
+        "artist": artist.get("name") or "Unknown Artist",
+        "artistId": str(artist.get("id") or ""),
+        "artistPicture": artist.get("picture_medium") or artist.get("picture_big") or "",
+        "album": album.get("title") or "Single",
+        "albumId": str(album.get("id") or ""),
+        "cover": cover,
+        "duration": int(raw.get("duration") or 0),
+        "genre": genre or "Pop",
+        "source": "deezer",
+        "explicit": bool(raw.get("explicit_lyrics")),
+    }
+
+
+def _normalize_itunes_track(raw: dict[str, Any], genre: str = "") -> dict[str, Any]:
+    artwork = str(raw.get("artworkUrl100") or "")
+    hd_cover = artwork.replace("100x100bb", "600x600bb") if artwork else ""
+    duration_ms = int(raw.get("trackTimeMillis") or 0)
+    return {
+        "id": f"it_{raw.get('trackId')}",
+        "title": raw.get("trackName") or "Unknown Title",
+        "artist": raw.get("artistName") or "Unknown Artist",
+        "artistId": str(raw.get("artistId") or ""),
+        "artistPicture": "",
+        "album": raw.get("collectionName") or "Single",
+        "albumId": str(raw.get("collectionId") or ""),
+        "cover": hd_cover,
+        "duration": max(0, duration_ms // 1000),
+        "genre": genre or raw.get("primaryGenreName") or "Pop",
+        "source": "itunes",
+        "explicit": raw.get("trackExplicitness") == "explicit",
+    }
+
+
+def _group_from_tracks(tracks: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    artists_map: dict[str, dict[str, Any]] = {}
+    albums_map: dict[str, dict[str, Any]] = {}
+
+    for t in tracks:
+        a_name = t.get("artist") or ""
+        if a_name and a_name.lower() not in artists_map:
+            artists_map[a_name.lower()] = {
+                "id": t.get("artistId") or f"ar_{a_name.lower()}",
+                "name": a_name,
+                "picture": t.get("artistPicture") or t.get("cover") or "",
+            }
+        al_title = t.get("album") or ""
+        if al_title and al_title.lower() not in albums_map:
+            albums_map[al_title.lower()] = {
+                "id": t.get("albumId") or f"al_{al_title.lower()}",
+                "title": al_title,
+                "artist": a_name,
+                "cover": t.get("cover") or "",
+            }
+
+    return {
+        "artists": list(artists_map.values())[:6],
+        "albums": list(albums_map.values())[:8],
+    }
+
+
+async def search_catalog_grouped(query: str, limit: int = 30) -> dict[str, Any]:
+    cleaned = query.strip()
+    if not cleaned:
+        return {"tracks": [], "artists": [], "albums": [], "playlists": []}
+    # Deezer occasionally drops queries containing raw '&'; prepare a clean fallback.
+    fallback_query = cleaned.replace("&", " and ").replace("  ", " ").strip()
+    key = make_key("search_grouped_v4", cleaned, limit)
+    cached = _catalog_cache.get(key)
+    if cached is not None:
+        return cached
+
+    tracks: list[dict[str, Any]] = []
+    artists: list[dict[str, Any]] = []
+    albums: list[dict[str, Any]] = []
+    playlists: list[dict[str, Any]] = []
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        for attempt_q in (cleaned, fallback_query):
+            if tracks:
+                break
+            try:
+                track_resp = await client.get(f"{DEEZER_BASE}/search", params={"q": attempt_q, "limit": limit})
+                if track_resp.status_code == 200:
+                    items = track_resp.json().get("data") or []
+                    tracks = [_normalize_deezer_track(t) for t in items]
+
+                if not artists:
+                    artist_resp = await client.get(f"{DEEZER_BASE}/search/artist", params={"q": attempt_q, "limit": 8})
+                    if artist_resp.status_code == 200:
+                        for a in artist_resp.json().get("data") or []:
+                            artists.append(
+                                {
+                                    "id": str(a.get("id") or ""),
+                                    "name": a.get("name") or "Unknown Artist",
+                                    "picture": a.get("picture_big") or a.get("picture_medium") or "",
+                                }
+                            )
+
+                if not albums:
+                    album_resp = await client.get(f"{DEEZER_BASE}/search/album", params={"q": attempt_q, "limit": 10})
+                    if album_resp.status_code == 200:
+                        for al in album_resp.json().get("data") or []:
+                            albums.append(
+                                {
+                                    "id": str(al.get("id") or ""),
+                                    "title": al.get("title") or "Album",
+                                    "artist": (al.get("artist") or {}).get("name") or "Unknown Artist",
+                                    "cover": al.get("cover_big") or al.get("cover_medium") or "",
+                                }
+                            )
+
+                if not playlists:
+                    playlist_resp = await client.get(f"{DEEZER_BASE}/search/playlist", params={"q": attempt_q, "limit": 6})
+                    if playlist_resp.status_code == 200:
+                        for pl in playlist_resp.json().get("data") or []:
+                            playlists.append(
+                                {
+                                    "id": str(pl.get("id") or ""),
+                                    "title": pl.get("title") or "Playlist",
+                                    "creator": (pl.get("user") or {}).get("name") or "Melodra",
+                                    "cover": pl.get("picture_big") or pl.get("picture_medium") or "",
+                                    "trackCount": int(pl.get("nb_tracks") or 0),
+                                }
+                            )
+            except httpx.HTTPError:
+                continue
+
+        if not tracks:
+            try:
+                resp = await client.get(
+                    f"{ITUNES_BASE}/search",
+                    params={"term": fallback_query, "media": "music", "entity": "song", "limit": limit},
+                )
+                if resp.status_code == 200:
+                    items = resp.json().get("results") or []
+                    tracks = [_normalize_itunes_track(t) for t in items]
+            except httpx.HTTPError:
+                pass
+
+    derived = _group_from_tracks(tracks)
+    result = {
+        "tracks": tracks,
+        "artists": artists or derived["artists"],
+        "albums": albums or derived["albums"],
+        "playlists": playlists,
+    }
+    _catalog_cache.set(key, result)
+    return result
+
+
+async def get_album_detail(album_id: str) -> dict[str, Any] | None:
+    clean_id = album_id.replace("dz_al_", "").strip()
+    key = make_key("album_detail", clean_id)
+    cached = _catalog_cache.get(key)
+    if cached is not None:
+        return cached
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            resp = await client.get(f"{DEEZER_BASE}/album/{clean_id}")
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            if data.get("error"):
+                return None
+            artist = data.get("artist") or {}
+            cover = data.get("cover_xl") or data.get("cover_big") or data.get("cover_medium") or ""
+            raw_tracks = (data.get("tracks") or {}).get("data") or []
+            tracks = []
+            for t in raw_tracks:
+                tracks.append(
+                    {
+                        "id": f"dz_{t.get('id')}",
+                        "title": t.get("title_short") or t.get("title") or "Unknown Title",
+                        "artist": (t.get("artist") or {}).get("name") or artist.get("name") or "Unknown Artist",
+                        "artistId": str((t.get("artist") or {}).get("id") or artist.get("id") or ""),
+                        "album": data.get("title") or "Album",
+                        "albumId": clean_id,
+                        "cover": cover,
+                        "duration": int(t.get("duration") or 0),
+                        "genre": ((data.get("genres") or {}).get("data") or [{}])[0].get("name", "Pop"),
+                        "source": "deezer",
+                        "explicit": bool(t.get("explicit_lyrics")),
+                    }
+                )
+            detail = {
+                "id": clean_id,
+                "title": data.get("title") or "Album",
+                "artist": artist.get("name") or "Unknown Artist",
+                "artistId": str(artist.get("id") or ""),
+                "cover": cover,
+                "releaseDate": data.get("release_date") or "",
+                "trackCount": len(tracks),
+                "tracks": tracks,
+            }
+            _catalog_cache.set(key, detail)
+            return detail
+        except httpx.HTTPError:
+            return None
+
+
+async def get_playlist_detail(playlist_id: str) -> dict[str, Any] | None:
+    clean_id = playlist_id.replace("dz_pl_", "").strip()
+    key = make_key("playlist_detail", clean_id)
+    cached = _catalog_cache.get(key)
+    if cached is not None:
+        return cached
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            resp = await client.get(f"{DEEZER_BASE}/playlist/{clean_id}")
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            if data.get("error"):
+                return None
+            raw_tracks = (data.get("tracks") or {}).get("data") or []
+            tracks = [_normalize_deezer_track(t) for t in raw_tracks]
+            detail = {
+                "id": clean_id,
+                "title": data.get("title") or "Playlist",
+                "creator": (data.get("creator") or {}).get("name") or "Melodra",
+                "description": data.get("description") or "",
+                "cover": data.get("picture_xl") or data.get("picture_big") or data.get("picture_medium") or "",
+                "trackCount": int(data.get("nb_tracks") or len(tracks)),
+                "tracks": tracks,
+            }
+            _catalog_cache.set(key, detail)
+            return detail
+        except httpx.HTTPError:
+            return None
+
+
+async def get_artist_detail(artist_id: str) -> dict[str, Any] | None:
+    clean_id = artist_id.replace("dz_ar_", "").strip()
+    key = make_key("artist_detail", clean_id)
+    cached = _catalog_cache.get(key)
+    if cached is not None:
+        return cached
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            artist_resp = await client.get(f"{DEEZER_BASE}/artist/{clean_id}")
+            if artist_resp.status_code != 200:
+                return None
+            a_data = artist_resp.json()
+            if a_data.get("error"):
+                return None
+
+            top_resp = await client.get(f"{DEEZER_BASE}/artist/{clean_id}/top", params={"limit": 15})
+            top_items = (top_resp.json().get("data") or []) if top_resp.status_code == 200 else []
+            top_tracks = [_normalize_deezer_track(t) for t in top_items]
+
+            albums_resp = await client.get(f"{DEEZER_BASE}/artist/{clean_id}/albums", params={"limit": 12})
+            album_items = (albums_resp.json().get("data") or []) if albums_resp.status_code == 200 else []
+            albums = [
+                {
+                    "id": str(al.get("id") or ""),
+                    "title": al.get("title") or "Album",
+                    "artist": a_data.get("name") or "",
+                    "cover": al.get("cover_big") or al.get("cover_medium") or "",
+                    "releaseDate": al.get("release_date") or "",
+                }
+                for al in album_items
+            ]
+
+            detail = {
+                "id": clean_id,
+                "name": a_data.get("name") or "Artist",
+                "picture": a_data.get("picture_xl") or a_data.get("picture_big") or a_data.get("picture_medium") or "",
+                "fans": int(a_data.get("nb_fan") or 0),
+                "topTracks": top_tracks,
+                "albums": albums,
+            }
+            _catalog_cache.set(key, detail)
+            return detail
+        except httpx.HTTPError:
+            return None
+
+
+async def search_catalog(query: str, limit: int = 20) -> list[dict[str, Any]]:
+    grouped = await search_catalog_grouped(query, limit=limit)
+    return grouped["tracks"]
+
+
+async def get_charts(region: str = "global", limit: int = 15) -> list[dict[str, Any]]:
+    key = make_key("charts", region, limit)
+    cached = _catalog_cache.get(key)
+    if cached is not None:
+        return cached
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        if region == "id":
+            # iTunes RSS provides a reliable Indonesia top songs chart.
+            try:
+                resp = await client.get(
+                    f"{ITUNES_BASE}/id/rss/topsongs/limit={limit}/json"
+                )
+                if resp.status_code == 200:
+                    entries = (resp.json().get("feed") or {}).get("entry") or []
+                    tracks: list[dict[str, Any]] = []
+                    for entry in entries:
+                        images = entry.get("im:image") or []
+                        cover = images[-1].get("label", "") if images else ""
+                        if "170x170" in cover:
+                            cover = cover.replace("170x170bb", "600x600bb")
+                        category = (entry.get("category") or {}).get("attributes") or {}
+                        track_id = ((entry.get("id") or {}).get("attributes") or {}).get("im:id", "")
+                        tracks.append(
+                            {
+                                "id": f"it_{track_id}",
+                                "title": (entry.get("im:name") or {}).get("label", "Unknown"),
+                                "artist": (entry.get("im:artist") or {}).get("label", "Unknown"),
+                                "artistId": "",
+                                "album": ((entry.get("im:collection") or {}).get("im:name") or {}).get("label", "Single"),
+                                "albumId": "",
+                                "cover": cover,
+                                "duration": 0,
+                                "genre": category.get("label", "Pop"),
+                                "source": "itunes",
+                                "explicit": False,
+                            }
+                        )
+                    if tracks:
+                        _catalog_cache.set(key, tracks)
+                        return tracks
+            except httpx.HTTPError:
+                pass
+
+        try:
+            resp = await client.get(f"{DEEZER_BASE}/chart/0/tracks", params={"limit": limit})
+            if resp.status_code == 200:
+                items = (resp.json().get("data") or [])
+                tracks = [_normalize_deezer_track(t) for t in items]
+                if tracks:
+                    _catalog_cache.set(key, tracks)
+                    return tracks
+        except httpx.HTTPError:
+            pass
+
+    return []
+
+
+async def get_genre_tracks(genre_slug: str, limit: int = 16) -> list[dict[str, Any]]:
+    slug = genre_slug.lower().strip()
+    query = GENRE_QUERIES.get(slug, genre_slug)
+    tracks = await search_catalog(query, limit=limit)
+    label = {
+        "pop": "Pop",
+        "indie": "Indie",
+        "rnb": "R&B",
+        "hip-hop": "Hip-Hop",
+        "dj-remix": "DJ/Remix",
+        "acoustic": "Akustik",
+    }.get(slug, genre_slug.title())
+    for t in tracks:
+        t["genre"] = label
+    return tracks
+
+
+def clear_catalog_cache() -> int:
+    return _catalog_cache.clear()
