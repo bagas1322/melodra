@@ -110,6 +110,8 @@ def _extract_audio_sync(query: str, quality: str = "standard") -> dict[str, Any]
                 _by_id_cache.set(result["cacheKey"], result)
             return result
     except Exception as exc:
+        global _last_ytdlp_error
+        _last_ytdlp_error = str(exc)[:400]
         logger.warning("yt-dlp audio extraction failed for %r (%s): %s", query, quality, exc)
         raise RuntimeError(f"yt-dlp extraction failed: {exc}") from exc
 
@@ -265,6 +267,23 @@ def get_cached_headers(stream_url: str) -> dict[str, str]:
                 headers = entry.get("http_headers") or {}
                 return {str(k): str(v) for k, v in headers.items()}
     return {}
+
+
+_last_ytdlp_error: str = ""
+
+
+def get_audio_diagnostics() -> dict[str, Any]:
+    cookies_path = _get_cookies_file()
+    cookies_size = os.path.getsize(cookies_path) if cookies_path and os.path.exists(cookies_path) else 0
+    return {
+        "ytdlpVersion": getattr(yt_dlp.version, "__version__", "unknown"),
+        "hasCookiesFileEnv": bool((os.getenv("YTDLP_COOKIES_FILE") or "").strip()),
+        "hasCookiesB64Env": bool((os.getenv("YTDLP_COOKIES_B64") or "").strip()),
+        "hasCookiesRawEnv": bool((os.getenv("YTDLP_COOKIES") or "").strip()),
+        "cookiesLoaded": bool(cookies_path and cookies_size > 0),
+        "cookiesSizeBytes": cookies_size,
+        "lastError": _last_ytdlp_error,
+    }
 
 
 def clear_audio_cache() -> int:

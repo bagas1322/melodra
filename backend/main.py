@@ -11,6 +11,7 @@ from auth import router as auth_router
 from services.bg_remove import remove_background_sync
 from services.audio import (
     clear_audio_cache,
+    get_audio_diagnostics,
     get_cached_headers,
     get_cached_stream_by_key,
     resolve_audio_stream,
@@ -280,6 +281,11 @@ async def remove_bg(body: RemoveBgBody) -> dict[str, str]:
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Gagal memisahkan subjek: {exc}") from exc
     return {"cutout": cutout}
+
+
+@app.get("/stream/diag")
+async def stream_diag() -> dict:
+    return get_audio_diagnostics()
 
 
 @app.delete("/cache")
