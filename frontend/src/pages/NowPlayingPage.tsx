@@ -593,7 +593,7 @@ export const NowPlayingPage: React.FC = () => {
               type="button"
               onClick={() => navigate(-1)}
               aria-label="Kembali"
-              className="w-10 h-10 rounded-full border border-white/25 bg-white/10 backdrop-blur-md flex items-center justify-center cursor-pointer text-white"
+              className="liquid-glass-interactive w-10 h-10 rounded-full border border-white/30 bg-white/14 flex items-center justify-center cursor-pointer text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
             >
               <ChevronDownIcon size={18} />
             </button>
@@ -868,8 +868,8 @@ export const NowPlayingPage: React.FC = () => {
         {desktopLayout === "centered" && (
         <div className="relative z-10 flex justify-center pt-5 shrink-0">
           <div
-            className="inline-flex p-1 rounded-full border"
-            style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+            className="inline-flex p-1 rounded-full border border-white/30 bg-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.42),0_10px_28px_rgba(0,0,0,0.2)]"
+            style={{ backdropFilter: "blur(28px) saturate(190%)", WebkitBackdropFilter: "blur(28px) saturate(190%)" }}
           >
             {(
               [
@@ -884,15 +884,14 @@ export const NowPlayingPage: React.FC = () => {
                   key={mode.id}
                   type="button"
                   onClick={() => setMediaMode(mode.id)}
-                  className="relative px-4 min-h-[34px] rounded-full text-xs font-semibold cursor-pointer"
-                  style={{ color: active ? "var(--bg)" : "var(--text-secondary)" }}
+                  className="liquid-glass-interactive relative px-4 min-h-[34px] rounded-full text-xs font-semibold cursor-pointer"
+                  style={{ color: active ? "#111110" : "rgba(255,255,255,0.85)" }}
                 >
                   {active && (
                     <motion.span
                       layoutId="now-playing-desktop-mode"
-                      transition={{ type: "spring", stiffness: 440, damping: 32 }}
-                      className="absolute inset-0 rounded-full"
-                      style={{ backgroundColor: "var(--text-primary)" }}
+                      transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.8 }}
+                      className="absolute inset-0 rounded-full bg-white/92 shadow-[inset_0_1.5px_2px_rgba(255,255,255,1),0_4px_12px_rgba(0,0,0,0.18)]"
                     />
                   )}
                   <span className="relative z-10">{mode.label}</span>
@@ -1061,7 +1060,7 @@ export const NowPlayingPage: React.FC = () => {
             whileTap={{ scale: 0.92 }}
             onClick={() => navigate(-1)}
             aria-label={isId ? "Tutup pemutar" : "Close player"}
-            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer border backdrop-blur-md"
+            className="liquid-glass-interactive w-11 h-11 rounded-full flex items-center justify-center cursor-pointer border"
             style={{
               borderColor:
                 mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
@@ -1106,7 +1105,7 @@ export const NowPlayingPage: React.FC = () => {
             onClick={() => setStylePickerOpen((v) => !v)}
             aria-label={isId ? "Pilih gaya player" : "Choose player style"}
             aria-expanded={stylePickerOpen}
-            className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer shrink-0 backdrop-blur-md"
+            className="liquid-glass-interactive w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
             style={{
               borderColor:
                 mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
@@ -1401,10 +1400,10 @@ export const NowPlayingPage: React.FC = () => {
                 type="button"
                 whileTap={{ scale: 0.95 }}
                 onClick={() => navigate("/share-lyrics")}
-                className="px-3 min-h-[38px] rounded-full border text-[11px] font-semibold cursor-pointer shrink-0"
+                className="liquid-glass-interactive px-3 min-h-[38px] rounded-full border text-[11px] font-semibold cursor-pointer shrink-0"
                 style={{
-                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "var(--border)",
-                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
+                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.28)" : "var(--border)",
+                  backgroundColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.72)",
                   color: mobilePrimary,
                 }}
               >
@@ -1412,10 +1411,12 @@ export const NowPlayingPage: React.FC = () => {
               </motion.button>
 
               <div
-                className="inline-flex p-1 rounded-full border"
+                className="inline-flex p-1 rounded-full border shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_20px_rgba(15,23,42,0.08)]"
                 style={{
-                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "var(--border)",
-                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.55)" : "var(--surface)",
+                  borderColor: isCoverModeMobile ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.85)",
+                  backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.42)" : "rgba(255,255,255,0.62)",
+                  backdropFilter: "blur(26px) saturate(190%)",
+                  WebkitBackdropFilter: "blur(26px) saturate(190%)",
                 }}
                 role="tablist"
               >
@@ -1434,7 +1435,7 @@ export const NowPlayingPage: React.FC = () => {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setMediaMode(mode.id)}
-                      className="relative px-3.5 min-h-[32px] rounded-full text-xs font-semibold cursor-pointer"
+                      className="liquid-glass-interactive relative px-3.5 min-h-[32px] rounded-full text-xs font-semibold cursor-pointer"
                       style={{
                         color: active ? (isCoverModeMobile ? "#111110" : "var(--bg)") : mobileSecondary,
                       }}
@@ -1442,8 +1443,8 @@ export const NowPlayingPage: React.FC = () => {
                       {active && (
                         <motion.span
                           layoutId="now-playing-mobile-mode"
-                          transition={{ type: "spring", stiffness: 440, damping: 32 }}
-                          className="absolute inset-0 rounded-full"
+                          transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.8 }}
+                          className="absolute inset-0 rounded-full shadow-[inset_0_1.5px_2px_rgba(255,255,255,0.7),0_3px_10px_rgba(0,0,0,0.12)]"
                           style={{ backgroundColor: isCoverModeMobile ? "#F2EFE9" : "var(--text-primary)" }}
                         />
                       )}
@@ -1458,7 +1459,7 @@ export const NowPlayingPage: React.FC = () => {
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setQueueOpen(true)}
                 aria-label={isId ? "Buka antrean" : "Open queue"}
-                className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+                className="liquid-glass-interactive w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
                 style={{
                   borderColor: isCoverModeMobile ? "rgba(255,255,255,0.16)" : "var(--border)",
                   backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
