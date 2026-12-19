@@ -595,31 +595,71 @@ input[type="range"].melodra-range::-moz-range-thumb {
 }
 
 /* ============================================================================
-   Mobile Landscape: move Floating Pill Button Bar to right vertical edge
+   Mobile Landscape: lock vertical pill nav to right edge, miniplayer to bottom,
+   and protect Dynamic Island / notch safe areas with zero overlap.
    ============================================================================ */
 @media (orientation: landscape) and (max-width: 1023px) {
   .pb-mobile-nav {
-    padding-bottom: 1.5rem !important;
-    padding-right: calc(5.5rem + env(safe-area-inset-right, 0px)) !important;
-    padding-left: calc(1rem + env(safe-area-inset-left, 0px)) !important;
+    padding-bottom: 5rem !important;
+    padding-left: max(1.25rem, env(safe-area-inset-left, 0px)) !important;
+    padding-right: calc(68px + max(0.75rem, env(safe-area-inset-right, 0px)) + 0.75rem) !important;
   }
 
   .mobile-pill-dock {
-    left: auto !important;
-    right: calc(0.75rem + env(safe-area-inset-right, 0px)) !important;
-    top: 50% !important;
-    bottom: auto !important;
-    transform: translateY(-50%) !important;
-    width: auto !important;
+    position: fixed !important;
+    inset: 0 !important;
+    pointer-events: none !important;
     padding: 0 !important;
+    transform: none !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  .mobile-pill-dock > div {
+    max-width: none !important;
+    width: 100% !important;
+    height: 100% !important;
+    pointer-events: none !important;
   }
 
   .mobile-pill-dock nav {
+    position: fixed !important;
+    right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
     flex-direction: column !important;
-    width: 64px !important;
+    width: 60px !important;
     height: auto !important;
-    padding: 8px 6px !important;
+    padding: 8px 4px !important;
     gap: 6px !important;
+    pointer-events: auto !important;
+    z-index: 40 !important;
+  }
+
+  .mobile-pill-dock nav button {
+    min-width: 48px !important;
+    width: 100% !important;
+    height: 44px !important;
+    padding: 4px !important;
+  }
+
+  .mobile-pill-dock nav button span {
+    font-size: 10px !important;
+  }
+
+  .landscape-miniplayer {
+    position: fixed !important;
+    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)) !important;
+    left: max(1rem, env(safe-area-inset-left, 0px)) !important;
+    right: calc(60px + max(1.5rem, env(safe-area-inset-right, 0px)) + 0.75rem) !important;
+    height: 52px !important;
+    border-radius: 16px !important;
+    pointer-events: auto !important;
+    z-index: 35 !important;
+  }
+
+  .trending-card {
+    width: 184px !important;
   }
 
   .mobile-pill-dock .liquid-lens-active,

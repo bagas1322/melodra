@@ -184,7 +184,7 @@ export const HomePage: React.FC = () => {
                   void playTrack(track, charts);
                   navigate("/now-playing");
                 }}
-                className="group relative w-[220px] sm:w-[250px] shrink-0 snap-start rounded-3xl overflow-hidden border text-left cursor-pointer melodra-glass"
+                className="trending-card group relative w-[220px] sm:w-[250px] shrink-0 snap-start rounded-3xl overflow-hidden border text-left cursor-pointer melodra-glass"
                 style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
               >
                 <div className="relative aspect-square w-full overflow-hidden">
