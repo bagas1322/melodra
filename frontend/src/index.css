@@ -359,10 +359,9 @@ input[type="search"]::-webkit-search-decoration {
   background: rgba(154, 152, 145, 0.3);
 }
 
-/* Global Liquid Glass 27 surface refraction across every surface & chrome element */
+/* Global Liquid Glass 27 surface refraction — heavy shadow ONLY on real glass surfaces, never on compact pills/buttons */
 [data-material="liquid"] .melodra-glass,
-[data-material="liquid"] .liquid-surface,
-[data-material="liquid"] [style*="var(--surface)"] {
+[data-material="liquid"] .liquid-surface {
   background-color: var(--glass-bg, rgba(18, 18, 22, 0.58));
   backdrop-filter: blur(36px) saturate(200%);
   -webkit-backdrop-filter: blur(36px) saturate(200%);
@@ -372,20 +371,33 @@ input[type="search"]::-webkit-search-decoration {
     0 12px 34px rgba(0, 0, 0, 0.3);
 }
 
+[data-material="liquid"] [style*="var(--surface)"] {
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
 [data-theme="warm-paper"][data-material="liquid"] .melodra-glass,
 [data-theme="warm-paper"][data-material="liquid"] .liquid-surface,
-[data-theme="warm-paper"][data-material="liquid"] [style*="var(--surface)"],
 [data-theme="light-paper"][data-material="liquid"] .melodra-glass,
 [data-theme="light-paper"][data-material="liquid"] .liquid-surface,
-[data-theme="light-paper"][data-material="liquid"] [style*="var(--surface)"],
 [data-theme="pure-mist"][data-material="liquid"] .melodra-glass,
 [data-theme="pure-mist"][data-material="liquid"] .liquid-surface,
-[data-theme="pure-mist"][data-material="liquid"] [style*="var(--surface)"] {
-  background-color: var(--glass-bg, rgba(255, 255, 255, 0.62));
+[data-theme="matcha-paper"][data-material="liquid"] .melodra-glass,
+[data-theme="matcha-paper"][data-material="liquid"] .liquid-surface,
+[data-theme="blush-stone"][data-material="liquid"] .melodra-glass,
+[data-theme="blush-stone"][data-material="liquid"] .liquid-surface {
+  background-color: var(--glass-bg, rgba(255, 255, 255, 0.68));
   box-shadow:
     inset 0 1.5px 0 0 rgba(255, 255, 255, 0.95),
     inset 0 -1px 0 0 rgba(0, 0, 0, 0.04),
-    0 10px 30px rgba(0, 0, 0, 0.08);
+    0 8px 24px rgba(0, 0, 0, 0.07);
+}
+
+/* Keep compact rounded pills/chips crisp with zero muddy shadow rectangle across all themes */
+[data-material="liquid"] button.rounded-full,
+[data-material="liquid"] button.rounded-xl,
+[data-material="liquid"] button.rounded-lg {
+  box-shadow: none;
 }
 
 /* Keep solid inner buttons/track items free of redundant heavy outer shadow */

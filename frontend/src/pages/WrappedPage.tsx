@@ -66,6 +66,11 @@ export const WrappedPage: React.FC = () => {
   }, [history]);
 
   const selectedTheme = CARD_THEMES.find((t) => t.id === themeId) || CARD_THEMES[0];
+  const isLightAppTheme =
+    settings.theme === "warm-paper" ||
+    settings.theme === "pure-mist" ||
+    settings.theme === "matcha-paper" ||
+    settings.theme === "blush-stone";
 
   const stats: WrappedStats = useMemo(() => {
     const now = new Date();
@@ -241,8 +246,8 @@ export const WrappedPage: React.FC = () => {
         </motion.button>
       </header>
 
-      {/* Period selector */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-4 px-4 sm:mx-0 sm:px-0">
+      {/* Period selector — clean, zero smudge shadow */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
         {periodTabs.map((opt) => {
           const active = period === opt.id;
           return (
@@ -250,11 +255,11 @@ export const WrappedPage: React.FC = () => {
               key={opt.id}
               type="button"
               onClick={() => setPeriod(opt.id)}
-              className="relative shrink-0 px-3.5 min-h-[36px] rounded-full border text-xs font-semibold cursor-pointer"
+              className="relative shrink-0 px-4 min-h-[38px] rounded-full border text-xs font-semibold cursor-pointer transition-colors"
               style={{
                 borderColor: active ? "var(--text-primary)" : "var(--border)",
-                color: active ? "var(--bg)" : "var(--text-secondary)",
-                backgroundColor: "var(--surface)",
+                color: active ? "var(--bg)" : "var(--text-primary)",
+                backgroundColor: active ? "var(--text-primary)" : "var(--surface)",
               }}
             >
               {active && (
@@ -287,25 +292,29 @@ export const WrappedPage: React.FC = () => {
         </div>
       )}
 
-      {/* 7 Bold Color Themes horizontal pill strip */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+      {/* 7 Bold Color Themes horizontal pill strip — visible dots on light & dark themes */}
+      <div className="flex gap-2 overflow-x-auto no-scrollbar py-1">
         {CARD_THEMES.map((t) => {
           const active = t.id === themeId;
+          const dotColor = t.id === "mono" && !active && isLightAppTheme ? "#181816" : t.dot;
           return (
             <button
               key={t.id}
               type="button"
               onClick={() => setThemeId(t.id)}
-              className="relative shrink-0 inline-flex items-center gap-2 px-3.5 min-h-[40px] rounded-full border text-xs font-semibold cursor-pointer transition-transform active:scale-95"
+              className="relative shrink-0 inline-flex items-center gap-2 px-3.5 min-h-[38px] rounded-full border text-xs font-semibold cursor-pointer transition-transform active:scale-95"
               style={{
                 backgroundColor: active ? t.bg : "var(--surface)",
-                borderColor: active ? t.dot : "var(--border)",
+                borderColor: active ? (t.id === "mono" ? "var(--text-primary)" : t.dot) : "var(--border)",
                 color: active ? t.text : "var(--text-primary)",
               }}
             >
               <span
-                className="w-3 h-3 rounded-full shrink-0"
-                style={{ backgroundColor: t.dot }}
+                className="w-3 h-3 rounded-full shrink-0 border"
+                style={{
+                  backgroundColor: dotColor,
+                  borderColor: isLightAppTheme ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.22)",
+                }}
               />
               <span>{t.name}</span>
             </button>
