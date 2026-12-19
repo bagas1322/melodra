@@ -99,8 +99,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </div>
 
       {/* Desktop persistent floating player bar */}
+      <AnimatePresence>
       {showDesktopMiniBar && currentTrack && (
-        <div
+        <motion.div
+          key="desktop-mini-bar"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 18 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           className={`hidden lg:flex fixed bottom-4 right-4 z-30 h-20 rounded-2xl border px-5 items-center gap-6 melodra-glass liquid-surface transition-[left] duration-300 ${
             sidebarCollapsed ? "left-[100px]" : "left-[282px]"
           }`}
@@ -109,6 +115,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             borderColor: "var(--border)",
             backdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
             WebkitBackdropFilter: isLiquid ? "blur(28px) saturate(180%)" : undefined,
+            willChange: "transform, opacity",
           }}
         >
           <div
@@ -187,8 +194,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               Now Playing
             </button>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {showMobileChrome && <FloatingPillNav />}
 

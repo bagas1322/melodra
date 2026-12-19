@@ -567,7 +567,15 @@ export const NowPlayingPage: React.FC = () => {
   return (
     <>
       {/* Desktop / Window Full-Screen Immersive Layout (>= 1024px, sidebar hidden) */}
-      <div className="hidden lg:flex relative overflow-hidden flex-col min-h-dvh px-8 xl:px-14 py-6 w-full">
+      <motion.div
+        key="now-playing-desktop"
+        initial={{ opacity: 0, y: 18, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.985 }}
+        transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+        style={{ willChange: "transform, opacity" }}
+        className="hidden lg:flex relative overflow-hidden flex-col min-h-dvh px-8 xl:px-14 py-6 w-full"
+      >
         {/* Static soft ambient cover backdrop (zero moving/rotating GPU animation) */}
         {currentTrack.cover && (
           <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-neutral-900" aria-hidden="true">
@@ -894,7 +902,7 @@ export const NowPlayingPage: React.FC = () => {
           </div>
         </div>
         )}
-      </div>
+      </motion.div>
 
       {/* Mobile dim backdrop */}
       <motion.div
