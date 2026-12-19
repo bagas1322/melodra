@@ -12,6 +12,7 @@ import { useMelodra } from "../store/useMelodraStore";
 import { FontChoice, LyricCardStyle, ShareRatio } from "../types/music";
 import { ChevronLeftIcon, DownloadIcon, ShareIcon } from "../components/common/Icons";
 import { EmptyState } from "../components/common/StateViews";
+import { LyricsVideoTab } from "../components/share/LyricsVideoTab";
 
 export const ShareLyricsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -20,6 +21,7 @@ export const ShareLyricsPage: React.FC = () => {
   const isId = settings.language === "id";
 
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [outputMode, setOutputMode] = useState<"image" | "video">("image");
   const [cardStyle, setCardStyle] = useState<LyricCardStyle>("glass");
   const [ratio, setRatio] = useState<ShareRatio>(settings.defaultShareRatio);
   const [fontChoice, setFontChoice] = useState<FontChoice>(settings.font);
@@ -210,6 +212,52 @@ export const ShareLyricsPage: React.FC = () => {
         </div>
       </header>
 
+      {/* Dual-Mode Segmented Switcher: Gambar (PNG) | Video */}
+      <div
+        className="flex p-1 rounded-full border"
+        style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
+      >
+        {(
+          [
+            { id: "image", label: isId ? "Gambar (PNG)" : "Image (PNG)" },
+            { id: "video", label: "Video" },
+          ] as const
+        ).map((m) => {
+          const active = outputMode === m.id;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setOutputMode(m.id)}
+              className="relative flex-1 min-h-[38px] rounded-full text-xs font-bold cursor-pointer"
+              style={{ color: active ? "var(--accent-ink)" : "var(--text-secondary)" }}
+            >
+              {active && (
+                <motion.span
+                  layoutId="share-lyrics-output-mode"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-full"
+                  style={{ backgroundColor: "var(--accent)" }}
+                />
+              )}
+              <span className="relative z-10">{m.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {outputMode === "video" ? (
+        <LyricsVideoTab
+          track={currentTrack}
+          lines={lyrics?.lines || []}
+          primaryColor={palette.primary}
+          secondaryColor={palette.secondary}
+          showWatermark={settings.showWatermark}
+          isId={isId}
+          onToast={showToast}
+        />
+      ) : (
+        <>
       {/* Top controls: Gaya, Format, Font */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar pb-0.5">
@@ -461,6 +509,8 @@ export const ShareLyricsPage: React.FC = () => {
           </div>
         )}
       </section>
+        </>
+      )}
     </motion.div>
   );
 };
