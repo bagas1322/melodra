@@ -174,21 +174,30 @@ def _extract_audio_sync(
 
     # Try multiple client profiles so cloud Linux containers without a JS runtime still return full audio.
     profiles: list[dict[str, Any]] = []
+    safe_fmt = "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best[ext=mp4][height<=360]/worst[ext=mp4]/best"
     if cookies_file:
-        profiles.append({**base_opts, "cookiefile": cookies_file})
+        profiles.append({**base_opts, "cookiefile": cookies_file, "format": fmt})
+        profiles.append(
+            {
+                **base_opts,
+                "cookiefile": cookies_file,
+                "extractor_args": {"youtube": {"player_client": ["mweb", "web_safari"]}},
+                "format": safe_fmt,
+            }
+        )
         profiles.append(
             {
                 **base_opts,
                 "cookiefile": cookies_file,
                 "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
-                "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best[ext=mp4][height<=360]/worst[ext=mp4]/best",
+                "format": safe_fmt,
             }
         )
     profiles.append(
         {
             **base_opts,
             "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
-            "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best[ext=mp4][height<=360]/worst[ext=mp4]/best",
+            "format": safe_fmt,
         }
     )
     if not cookies_file:
