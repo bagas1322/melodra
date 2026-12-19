@@ -207,10 +207,12 @@ export const NowPlayingPage: React.FC = () => {
       return (
         <div className="py-16 flex flex-col items-center justify-center text-center gap-2">
           <p className="text-sm font-medium" style={{ color: "var(--text-primary)" }}>
-            {isId ? "Lirik belum tersedia" : "Lyrics not available"}
+            {isId ? "Lirik tidak ditemukan untuk lagu ini" : "Lyrics not found for this track"}
           </p>
           <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-            {isId ? "LRCLIB tidak menemukan lirik untuk lagu ini." : "LRCLIB did not return lyrics for this track."}
+            {isId
+              ? "Pencocokan ketat LRCLIB menolak lirik yang tidak sesuai judul, artis, atau durasi."
+              : "Strict LRCLIB matching rejected lyrics that did not match title, artist, or duration."}
           </p>
         </div>
       );
@@ -767,16 +769,18 @@ export const NowPlayingPage: React.FC = () => {
           </div>
         ) : (
         <>
-        {/* Header zone (floats subtly over edge-to-edge cover in classic mode) */}
+        {/* Header zone (floats cleanly over full-bleed cover in classic & radial modes) */}
         <header
           className={`shrink-0 flex items-center justify-between gap-2 px-4 pb-2 ${
-            mediaMode === "cover" && mobileStyle === "classic"
+            mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
               ? "absolute inset-x-0 top-0 z-30 bg-transparent"
               : "relative z-20"
           }`}
           style={{
             backgroundColor:
-              mediaMode === "cover" && mobileStyle === "classic" ? "transparent" : mobileZoneBg,
+              mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
+                ? "transparent"
+                : mobileZoneBg,
             paddingTop: "calc(0.8rem + env(safe-area-inset-top, 0px))",
           }}
         >
@@ -785,34 +789,38 @@ export const NowPlayingPage: React.FC = () => {
             whileTap={{ scale: 0.92 }}
             onClick={() => navigate(-1)}
             aria-label={isId ? "Tutup pemutar" : "Close player"}
-            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer border"
+            className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer border backdrop-blur-md"
             style={{
               borderColor:
-                mediaMode === "cover" && mobileStyle === "classic"
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
                   ? "rgba(255,255,255,0.22)"
                   : "var(--border)",
               backgroundColor:
-                mediaMode === "cover" && mobileStyle === "classic"
-                  ? "rgba(0,0,0,0.45)"
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
+                  ? "rgba(0,0,0,0.42)"
                   : "var(--surface)",
               color:
-                mediaMode === "cover" && mobileStyle === "classic" ? "#F2EFE9" : mobilePrimary,
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
+                  ? "#F2EFE9"
+                  : mobilePrimary,
             }}
           >
             <ChevronDownIcon size={20} />
           </motion.button>
 
           <span
-            className="text-[11px] font-semibold uppercase tracking-widest px-3 py-1 rounded-full"
+            className="text-[11px] font-semibold uppercase tracking-widest px-3 py-1 rounded-full backdrop-blur-md"
             style={{
               color:
-                mediaMode === "cover" && mobileStyle === "classic" ? "#F2EFE9" : mobileSecondary,
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
+                  ? "#F2EFE9"
+                  : mobileSecondary,
               backgroundColor:
-                mediaMode === "cover" && mobileStyle === "classic"
-                  ? "rgba(0,0,0,0.35)"
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
+                  ? "rgba(0,0,0,0.34)"
                   : "transparent",
               textShadow:
-                mediaMode === "cover" && mobileStyle === "classic"
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
                   ? "0 1px 6px rgba(0,0,0,0.6)"
                   : "none",
             }}
@@ -825,18 +833,20 @@ export const NowPlayingPage: React.FC = () => {
             whileTap={{ scale: 0.9 }}
             onClick={() => setStylePickerOpen(true)}
             aria-label={isId ? "Pilih gaya player" : "Choose player style"}
-            className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+            className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer shrink-0 backdrop-blur-md"
             style={{
               borderColor:
-                mediaMode === "cover" && mobileStyle === "classic"
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
                   ? "rgba(255,255,255,0.22)"
                   : "var(--border)",
               backgroundColor:
-                mediaMode === "cover" && mobileStyle === "classic"
-                  ? "rgba(0,0,0,0.45)"
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
+                  ? "rgba(0,0,0,0.42)"
                   : "var(--surface)",
               color:
-                mediaMode === "cover" && mobileStyle === "classic" ? "#F2EFE9" : mobilePrimary,
+                mediaMode === "cover" && (mobileStyle === "classic" || mobileStyle === "radial")
+                  ? "#F2EFE9"
+                  : mobilePrimary,
             }}
           >
             <Shirt size={18} />
@@ -849,18 +859,17 @@ export const NowPlayingPage: React.FC = () => {
             {mediaMode === "cover" && mobileStyle === "radial" && (
               <motion.div
                 key="mob-radial"
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                className="w-full h-full flex flex-col px-2 py-1"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22 }}
+                className="w-full h-full flex flex-col"
               >
                 <RadialPosterView
                   track={currentTrack}
                   isPlaying={isPlaying}
                   isLiked={liked}
-                  activeLyric={
-                    lyrics?.lines?.[activeLyricIndex]?.text || currentTrack.title
-                  }
+                  activeLyric={activeLyricText || currentTrack.title}
                   onTogglePlay={togglePlay}
                   onPrev={playPrev}
                   onNext={playNext}
@@ -989,51 +998,55 @@ export const NowPlayingPage: React.FC = () => {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, delay: 0.08, ease: "easeOut" }}
-          className="shrink-0 relative z-20 px-5 pt-3"
+          className="shrink-0 relative z-20 px-5 pt-2.5"
           style={{
             backgroundColor: mobileZoneBg,
             paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
             willChange: "transform, opacity",
           }}
         >
-          <div className="max-w-xl mx-auto w-full space-y-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <h1 className="font-display text-2xl font-bold truncate" style={{ color: mobilePrimary }}>
-                  {currentTrack.title}
-                </h1>
-                <p className="text-sm truncate mt-0.5" style={{ color: mobileSecondary }}>
-                  {currentTrack.artist}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0 relative">
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.88 }}
-                  onClick={() => toggleLike(currentTrack)}
-                  className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
-                  style={{ color: liked ? "var(--accent)" : mobilePrimary }}
-                >
-                  <HeartIcon size={22} filled={liked} />
-                </motion.button>
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.88 }}
-                  onClick={() => setMenuOpen((o) => !o)}
-                  className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
-                  style={{
-                    borderColor: isCoverModeMobile ? "rgba(255,255,255,0.2)" : "var(--border)",
-                    backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
-                    color: mobilePrimary,
-                  }}
-                >
-                  <MoreIcon size={20} />
-                </motion.button>
-                <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
-              </div>
-            </div>
+          <div className="max-w-xl mx-auto w-full space-y-3">
+            {!(mediaMode === "cover" && mobileStyle === "radial") && (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h1 className="font-display text-2xl font-bold truncate" style={{ color: mobilePrimary }}>
+                      {currentTrack.title}
+                    </h1>
+                    <p className="text-sm truncate mt-0.5" style={{ color: mobileSecondary }}>
+                      {currentTrack.artist}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 relative">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => toggleLike(currentTrack)}
+                      className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
+                      style={{ color: liked ? "var(--accent)" : mobilePrimary }}
+                    >
+                      <HeartIcon size={22} filled={liked} />
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => setMenuOpen((o) => !o)}
+                      className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
+                      style={{
+                        borderColor: isCoverModeMobile ? "rgba(255,255,255,0.2)" : "var(--border)",
+                        backgroundColor: isCoverModeMobile ? "rgba(0,0,0,0.45)" : "var(--surface)",
+                        color: mobilePrimary,
+                      }}
+                    >
+                      <MoreIcon size={20} />
+                    </motion.button>
+                    <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
+                  </div>
+                </div>
 
-            {renderTransport(mobilePrimary, mobileSecondary)}
+                {renderTransport(mobilePrimary, mobileSecondary)}
+              </>
+            )}
 
             <div className="flex items-center justify-between gap-2 pt-1.5">
               <motion.button

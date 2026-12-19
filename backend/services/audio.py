@@ -2,6 +2,7 @@ import asyncio
 import base64
 import logging
 import os
+import re
 import tempfile
 from typing import Any
 
@@ -79,40 +80,86 @@ _BAD_TITLE_WORDS = (
 )
 
 
-def _score_candidate(entry: dict[str, Any], expected_title: str, expected_duration: int) -> float:
-    title = str(entry.get("title") or "").lower()
-    exp_lower = expected_title.lower()
+_NOISE_RE = re.compile(
+    r"\s*[\(\[](?:official(?:\s+(?:music\s+)?video|\s+audio|\s+lyric(?:\s+video)?)|lyrics?|audio|mv|hd|hq|4k|remaster(?:ed)?|acoustic|explicit|clean|radio\s+edit|version|feat\.?[^)\]]*|ft\.?[^)\]]*)[\)\]]",
+    re.IGNORECASE,
+)
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9\s]+")
+_STOP_WORDS = {"the", "a", "an", "and", "of", "in", "on", "to", "for", "feat", "ft", "x", "vs", "official", "audio", "lyric", "lyrics", "video", "mv"}
+
+
+def _clean_match_text(raw: str) -> str:
+    text = _NOISE_RE.sub(" ", raw or "").lower()
+    text = _NON_ALNUM_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
+def _match_keywords(raw: str) -> set[str]:
+    return {w for w in _clean_match_text(raw).split() if len(w) > 1 and w not in _STOP_WORDS}
+
+
+def _score_candidate(
+    entry: dict[str, Any],
+    expected_title: str,
+    expected_duration: int,
+    expected_artist: str = "",
+) -> float:
+    raw_title = str(entry.get("title") or "")
+    raw_channel = str(entry.get("uploader") or entry.get("channel") or "")
+    title = raw_title.lower()
+    channel = raw_channel.lower()
+    exp_lower = _clean_match_text(expected_title)
     dur = int(entry.get("duration") or 0)
     score = 0.0
+
+    # Strict title keyword overlap so unrelated songs (e.g. wrong match for "Mabuw Dhuwur") are rejected.
+    exp_title_kw = _match_keywords(expected_title)
+    cand_title_kw = _match_keywords(raw_title)
+    if exp_title_kw:
+        overlap = len(exp_title_kw & cand_title_kw) / len(exp_title_kw)
+        if overlap < 0.5:
+            score -= 220.0
+        else:
+            score += overlap * 120.0
+    if exp_lower and exp_lower in _clean_match_text(raw_title):
+        score += 45.0
+
+    # Artist validation across video title + channel name.
+    if expected_artist:
+        exp_artist_kw = _match_keywords(expected_artist)
+        cand_combined_kw = _match_keywords(f"{raw_title} {raw_channel}")
+        if exp_artist_kw:
+            artist_overlap = len(exp_artist_kw & cand_combined_kw) / len(exp_artist_kw)
+            if artist_overlap >= 0.5:
+                score += artist_overlap * 75.0
+            else:
+                score -= 90.0
 
     # Penalize compilations/loops/slowed/karaoke unless the requested song title contains them.
     for word in _BAD_TITLE_WORDS:
         if word in title and word not in exp_lower:
-            score -= 80.0
-    if "official audio" in title or "official lyric" in title or "topic" in str(entry.get("channel") or "").lower():
-        score += 18.0
+            score -= 90.0
+    if "official audio" in title or "official lyric" in title or "topic" in channel:
+        score += 22.0
     if "live" in title and "live" not in exp_lower:
-        score -= 35.0
+        score -= 40.0
     if "cover" in title and "cover" not in exp_lower:
-        score -= 35.0
+        score -= 40.0
 
-    # Strongly reward duration close to catalog duration so a 4-5 min track never picks a 6-10 min video.
+    # Strict duration validation (±10s target tolerance).
     if expected_duration > 30 and dur > 0:
         diff = abs(dur - expected_duration)
         if diff <= 10:
-            score += 80.0
-        elif diff <= 20:
-            score += 45.0
-        elif diff <= 35:
-            score += 15.0
+            score += 95.0
+        elif diff <= 18:
+            score += 25.0
         else:
-            score -= min(160.0, diff * 0.9)
-        if dur > expected_duration + 35:
-            score -= 120.0
+            score -= min(220.0, 60.0 + diff * 1.4)
+        if dur > expected_duration + 25:
+            score -= 140.0
         if dur > expected_duration * 1.3 + 20:
-            score -= 200.0
+            score -= 220.0
     elif dur > 0:
-        # When expected duration is missing (e.g. RSS chart), keep regular tracks under ~5:25.
         if dur > 420:
             score -= 200.0
         elif dur > 325:
@@ -123,7 +170,13 @@ def _score_candidate(entry: dict[str, Any], expected_title: str, expected_durati
     return score
 
 
-def _pick_best_video_url(query: str, expected_title: str, expected_duration: int, cookies_file: str | None) -> str | None:
+def _pick_best_video_url(
+    query: str,
+    expected_title: str,
+    expected_duration: int,
+    cookies_file: str | None,
+    expected_artist: str = "",
+) -> str | None:
     flat_opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
@@ -138,15 +191,19 @@ def _pick_best_video_url(query: str, expected_title: str, expected_duration: int
         flat_opts["cookiefile"] = cookies_file
     try:
         with yt_dlp.YoutubeDL(flat_opts) as ydl:
-            info = ydl.extract_info(f"ytsearch6:{query}", download=False)
+            info = ydl.extract_info(f"ytsearch8:{query}", download=False)
             entries = (info or {}).get("entries") or []
             ranked = sorted(
-                [e for e in entries if e and (e.get("id") or e.get("url"))],
-                key=lambda e: _score_candidate(e, expected_title, expected_duration),
+                [
+                    (e, _score_candidate(e, expected_title, expected_duration, expected_artist))
+                    for e in entries
+                    if e and (e.get("id") or e.get("url"))
+                ],
+                key=lambda pair: pair[1],
                 reverse=True,
             )
-            if ranked:
-                best = ranked[0]
+            if ranked and ranked[0][1] > -60.0:
+                best = ranked[0][0]
                 vid = str(best.get("id") or "")
                 if vid and len(vid) == 11:
                     return f"https://www.youtube.com/watch?v={vid}"
@@ -161,10 +218,13 @@ def _extract_audio_sync(
     quality: str = "standard",
     expected_title: str = "",
     expected_duration: int = 0,
+    expected_artist: str = "",
 ) -> dict[str, Any] | None:
     fmt = QUALITY_FORMAT_MAP.get(quality, QUALITY_FORMAT_MAP["standard"])
     cookies_file = _get_cookies_file()
-    target_url = _pick_best_video_url(query, expected_title, expected_duration, cookies_file) or f"ytsearch1:{query}"
+    target_url = _pick_best_video_url(query, expected_title, expected_duration, cookies_file, expected_artist)
+    if not target_url:
+        return None
     base_opts: dict[str, Any] = {
         "format": fmt,
         "quiet": True,
@@ -385,7 +445,7 @@ async def resolve_audio_stream(
     if quality == "preview":
         return await _fallback_preview(title, artist)
 
-    key = make_key("audio_v4", artist, title, quality, str(expected_duration // 10 if expected_duration else 0))
+    key = make_key("audio_v5", artist, title, quality, str(expected_duration // 10 if expected_duration else 0))
     if not fresh:
         cached = _stream_cache.get(key)
         if cached:
@@ -395,9 +455,11 @@ async def resolve_audio_stream(
             return await asyncio.shield(existing)
 
     async def _run() -> dict[str, Any] | None:
+        clean_title = _NOISE_RE.sub(" ", title or "").strip() or title.strip()
+        clean_artist = _NOISE_RE.sub(" ", artist or "").strip() or artist.strip()
         candidates = [
-            f"{artist} {title} official audio".strip(),
-            f"{artist} {title}".strip(),
+            f'"{clean_title}" {clean_artist} official audio'.strip(),
+            f'"{clean_title}" {clean_artist}'.strip(),
         ]
         for query in candidates:
             try:
@@ -405,8 +467,9 @@ async def resolve_audio_stream(
                     _extract_audio_sync,
                     query,
                     quality,
-                    title,
+                    clean_title,
                     expected_duration,
+                    clean_artist,
                 )
                 if result:
                     result["isPreview"] = False

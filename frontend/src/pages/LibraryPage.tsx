@@ -1,7 +1,13 @@
 import React, { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Disc3, Download, Heart, ListMusic, Pin, Plus, Share2, Trash2, Upload, User } from "lucide-react";
+import { Disc3, Download, Heart, Image as ImageIcon, ListMusic, Pin, Plus, Share2, Trash2, Upload, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import {
+  downloadPlaylistOffline,
+  generatePlaylistShareCardPng,
+  getOfflinePlaylistMeta,
+  removeOfflinePlaylist,
+} from "../services/offlinePlaylist";
 import {
   exportPlaylistAsCsv,
   exportPlaylistAsJson,
@@ -448,7 +454,61 @@ export const LibraryPage: React.FC = () => {
               style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
             >
               <Share2 size={17} />
-              <span>{isId ? "Bagikan Playlist" : "Share Playlist"}</span>
+              <span>{isId ? "Bagikan Tautan Playlist" : "Share Playlist Link"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const pl = menuPlaylist;
+                setMenuPlaylist(null);
+                void generatePlaylistShareCardPng({
+                  name: pl.name,
+                  creator: pl.ownerName || (isId ? "Playlist kamu" : "Your playlist"),
+                  cover: pl.coverDataUrl || pl.coverUrl || pl.tracks[0]?.cover || "",
+                  coverColor: pl.coverColor,
+                  tracks: pl.tracks,
+                }).then(() => showToast(isId ? "Kartu share PNG disimpan" : "Share card PNG saved"));
+              }}
+              className="w-full min-h-[44px] px-4 rounded-xl border flex items-center gap-3 text-sm font-medium cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+            >
+              <ImageIcon size={17} />
+              <span>{isId ? "Kartu Share PNG (IG Story)" : "Share Card PNG (IG Story)"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const pl = menuPlaylist;
+                const existing = getOfflinePlaylistMeta(pl.id);
+                setMenuPlaylist(null);
+                if (existing) {
+                  void removeOfflinePlaylist(pl.id).then(() =>
+                    showToast(isId ? "Cache offline dihapus" : "Offline cache removed")
+                  );
+                } else {
+                  showToast(isId ? `Mengunduh ${pl.tracks.length} lagu...` : `Downloading ${pl.tracks.length} tracks...`);
+                  void downloadPlaylistOffline(pl, settings.streamQuality).then((meta) =>
+                    showToast(
+                      isId
+                        ? `Tersedia offline (${meta.cachedAudioCount}/${meta.trackCount})`
+                        : `Offline ready (${meta.cachedAudioCount}/${meta.trackCount})`
+                    )
+                  );
+                }
+              }}
+              className="w-full min-h-[44px] px-4 rounded-xl border flex items-center gap-3 text-sm font-medium cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+            >
+              <Download size={17} />
+              <span>
+                {getOfflinePlaylistMeta(menuPlaylist.id)
+                  ? isId
+                    ? "Hapus Cache Offline"
+                    : "Remove Offline Cache"
+                  : isId
+                    ? "Unduh Playlist (Offline)"
+                    : "Download Playlist (Offline)"}
+              </span>
             </button>
             <button
               type="button"

@@ -205,31 +205,107 @@ const BAD_RESULT_KEYWORDS = [
   "live",
 ];
 
-function pickBestSearchCandidate<T extends { title?: string; duration?: number }>(
+const NOISE_RE =
+  /\s*[([](?:official(?:\s+(?:music\s+)?video|\s+audio|\s+lyric(?:\s+video)?)|lyrics?|audio|mv|hd|hq|4k|remaster(?:ed)?|acoustic|explicit|clean|radio\s+edit|version|feat\.?[^)\]]*|ft\.?[^)\]]*)[)\]]/gi;
+
+const STOP_WORDS = new Set([
+  "the",
+  "a",
+  "an",
+  "and",
+  "of",
+  "in",
+  "on",
+  "to",
+  "for",
+  "feat",
+  "ft",
+  "x",
+  "vs",
+  "official",
+  "audio",
+  "lyric",
+  "lyrics",
+  "video",
+  "mv",
+]);
+
+function cleanMatchText(raw: string): string {
+  return (raw || "")
+    .replace(NOISE_RE, " ")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchKeywords(raw: string): Set<string> {
+  return new Set(cleanMatchText(raw).split(" ").filter((w) => w.length > 1 && !STOP_WORDS.has(w)));
+}
+
+function pickBestSearchCandidate<
+  T extends { title?: string; duration?: number; uploaderName?: string; author?: string },
+>(
   items: T[],
   expectedTitle: string,
-  expectedDuration: number
+  expectedDuration: number,
+  expectedArtist = ""
 ): T | undefined {
   if (items.length === 0) return undefined;
-  const expTitle = expectedTitle.toLowerCase();
+  const expLower = cleanMatchText(expectedTitle);
+  const expTitleKw = matchKeywords(expectedTitle);
+  const expArtistKw = matchKeywords(expectedArtist);
+
   const scored = items.map((item) => {
-    const title = String(item.title || "").toLowerCase();
+    const rawTitle = String(item.title || "");
+    const rawChannel = String(item.uploaderName || item.author || "");
+    const title = rawTitle.toLowerCase();
+    const channel = rawChannel.toLowerCase();
     const dur = Number(item.duration || 0);
     let score = 0;
+
+    // Strict title keyword match so wrong tracks (like mismatches on "Mabuw Dhuwur") are rejected.
+    if (expTitleKw.size > 0) {
+      const candKw = matchKeywords(rawTitle);
+      let hits = 0;
+      expTitleKw.forEach((kw) => {
+        if (candKw.has(kw)) hits += 1;
+      });
+      const overlap = hits / expTitleKw.size;
+      if (overlap < 0.5) score -= 220;
+      else score += overlap * 120;
+    }
+    if (expLower && cleanMatchText(rawTitle).includes(expLower)) score += 45;
+
+    // Artist match across video title + uploader/channel.
+    if (expArtistKw.size > 0) {
+      const candCombinedKw = matchKeywords(`${rawTitle} ${rawChannel}`);
+      let hits = 0;
+      expArtistKw.forEach((kw) => {
+        if (candCombinedKw.has(kw)) hits += 1;
+      });
+      const artistOverlap = hits / expArtistKw.size;
+      if (artistOverlap >= 0.5) score += artistOverlap * 75;
+      else score -= 90;
+    }
+
     for (const kw of BAD_RESULT_KEYWORDS) {
-      if (title.includes(kw) && !expTitle.includes(kw)) {
-        score -= kw === "live" || kw === "cover" ? 35 : 80;
+      if (title.includes(kw) && !expLower.includes(kw)) {
+        score -= kw === "live" || kw === "cover" ? 40 : 90;
       }
     }
-    if (title.includes("official audio") || title.includes("lyric")) score += 18;
+    if (title.includes("official audio") || title.includes("lyric") || channel.includes("topic")) {
+      score += 22;
+    }
+
+    // Strict duration validation (±10s tolerance).
     if (expectedDuration > 30 && dur > 0) {
       const diff = Math.abs(dur - expectedDuration);
-      if (diff <= 10) score += 80;
-      else if (diff <= 20) score += 45;
-      else if (diff <= 35) score += 15;
-      else score -= Math.min(160, diff * 0.9);
-      if (dur > expectedDuration + 35) score -= 120;
-      if (dur > expectedDuration * 1.3 + 20) score -= 200;
+      if (diff <= 10) score += 95;
+      else if (diff <= 18) score += 25;
+      else score -= Math.min(220, 60 + diff * 1.4);
+      if (dur > expectedDuration + 25) score -= 140;
+      if (dur > expectedDuration * 1.3 + 20) score -= 220;
     } else if (dur > 0) {
       if (dur > 420) score -= 200;
       else if (dur > 325) score -= 120;
@@ -238,7 +314,7 @@ function pickBestSearchCandidate<T extends { title?: string; duration?: number }
     return { item, score };
   });
   scored.sort((a, b) => b.score - a.score);
-  return scored[0]?.item;
+  return scored[0] && scored[0].score > -60 ? scored[0].item : undefined;
 }
 
 async function resolveViaPiped(
@@ -246,7 +322,8 @@ async function resolveViaPiped(
   quality: StreamQuality,
   preferMp4: boolean,
   expectedTitle: string,
-  expectedDuration: number
+  expectedDuration: number,
+  expectedArtist = ""
 ): Promise<{ resolved?: ResolvedAudioSource; videoId?: string }> {
   let fallbackVideoId = "";
   let fallbackDuration = 0;
@@ -256,7 +333,12 @@ async function resolveViaPiped(
       const searchUrl = `${instance}/search?q=${encodeURIComponent(query)}&filter=music_songs`;
       const search = await fetchJsonWithTimeout<PipedSearchResponse>(searchUrl);
       const candidates = (search.items || []).filter((i) => i.url && (i.type === "stream" || !i.type));
-      const first = pickBestSearchCandidate(candidates, expectedTitle, expectedDuration);
+      const first = pickBestSearchCandidate(
+        candidates,
+        expectedTitle,
+        expectedDuration,
+        expectedArtist
+      );
       const videoId = first?.url ? extractVideoIdFromUrl(first.url) : "";
       if (!videoId) continue;
 
@@ -326,7 +408,8 @@ async function resolveViaInvidious(
   preferMp4: boolean,
   expectedTitle: string,
   expectedDuration: number,
-  knownVideoId?: string
+  knownVideoId?: string,
+  expectedArtist = ""
 ): Promise<{ resolved?: ResolvedAudioSource; videoId?: string }> {
   let fallbackVideoId = knownVideoId || "";
   let fallbackDuration = 0;
@@ -341,7 +424,12 @@ async function resolveViaInvidious(
         const candidates = (results || [])
           .filter((i) => i.videoId)
           .map((i) => ({ ...i, duration: i.lengthSeconds }));
-        const first = pickBestSearchCandidate(candidates, expectedTitle, expectedDuration);
+        const first = pickBestSearchCandidate(
+          candidates,
+          expectedTitle,
+          expectedDuration,
+          expectedArtist
+        );
         if (!first?.videoId) continue;
         videoId = first.videoId;
         fallbackVideoId = videoId;
@@ -407,9 +495,18 @@ export async function resolveAudioSource(
       return offline;
     }
 
-    const query = `${track.artist} ${track.title} official audio`.trim();
+    const cleanTitle = track.title.replace(NOISE_RE, " ").trim() || track.title.trim();
+    const cleanArtist = track.artist.replace(NOISE_RE, " ").trim() || track.artist.trim();
+    const query = `"${cleanTitle}" ${cleanArtist} official audio`.trim();
 
-    const piped = await resolveViaPiped(query, quality, preferMp4, track.title, track.duration || 0);
+    const piped = await resolveViaPiped(
+      query,
+      quality,
+      preferMp4,
+      cleanTitle,
+      track.duration || 0,
+      cleanArtist
+    );
     if (piped.resolved) {
       setInCache(cacheKey, piped.resolved);
       return piped.resolved;
@@ -419,9 +516,10 @@ export async function resolveAudioSource(
       query,
       quality,
       preferMp4,
-      track.title,
+      cleanTitle,
       track.duration || 0,
-      piped.videoId
+      piped.videoId,
+      cleanArtist
     );
     if (invidious.resolved) {
       setInCache(cacheKey, invidious.resolved);

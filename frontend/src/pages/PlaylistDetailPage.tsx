@@ -1,9 +1,29 @@
 import React, { useEffect, useState } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { Bookmark, ChevronLeft, Copy, Image as ImageIcon, ListMusic, Pencil, Play, Trash2 } from "lucide-react";
+import {
+  Bookmark,
+  CheckCircle2,
+  ChevronLeft,
+  Copy,
+  Download,
+  Image as ImageIcon,
+  Link2,
+  ListMusic,
+  Pencil,
+  Play,
+  Share2,
+  Trash2,
+} from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { BANNER_COLOR_OPTIONS } from "../data/constants";
 import { fetchPlaylistDetail, PlaylistDetail } from "../services/api";
+import {
+  downloadPlaylistOffline,
+  generatePlaylistShareCardPng,
+  getOfflinePlaylistMeta,
+  OfflinePlaylistMeta,
+  removeOfflinePlaylist,
+} from "../services/offlinePlaylist";
 import { useMelodra } from "../store/useMelodraStore";
 import { ModalSheet } from "../components/common/ModalSheet";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/StateViews";
@@ -20,6 +40,7 @@ export const PlaylistDetailPage: React.FC = () => {
     deletePlaylist,
     removeTrackFromPlaylist,
     playTrack,
+    showToast,
     settings,
   } = useMelodra();
   const isId = settings.language === "id";
@@ -40,6 +61,13 @@ export const PlaylistDetailPage: React.FC = () => {
   // Edit state (only active for custom playlists)
   const [editOpen, setEditOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [generatingCard, setGeneratingCard] = useState(false);
+  const [offlineMeta, setOfflineMeta] = useState<OfflinePlaylistMeta | null>(() =>
+    id ? getOfflinePlaylistMeta(id) : null
+  );
+  const [downloadingOffline, setDownloadingOffline] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<{ done: number; total: number; title: string } | null>(null);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editCoverUrl, setEditCoverUrl] = useState("");
@@ -48,6 +76,7 @@ export const PlaylistDetailPage: React.FC = () => {
   const [editBannerColor, setEditBannerColor] = useState("#4A6B5D");
 
   useEffect(() => {
+    setOfflineMeta(id ? getOfflinePlaylistMeta(id) : null);
     if (customPlaylist || !id) {
       setLoading(false);
       return;
@@ -128,6 +157,75 @@ export const PlaylistDetailPage: React.FC = () => {
     if (!tracks.length) return;
     void playTrack(tracks[0], tracks);
     navigate("/now-playing");
+  };
+
+  const playlistIdResolved = id || storedPlaylist?.id || publicDetail?.id || "";
+
+  const handleShareLink = async () => {
+    const shareUrl = `${window.location.origin}/playlist/${encodeURIComponent(playlistIdResolved)}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title,
+          text: `${title} · ${tracks.length} lagu di Melodra`,
+          url: shareUrl,
+        });
+      } else {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast(isId ? "Tautan playlist disalin" : "Playlist link copied");
+      }
+    } catch {
+      // User cancelled share sheet.
+    }
+    setShareOpen(false);
+  };
+
+  const handleShareCardPng = async () => {
+    if (generatingCard) return;
+    setGeneratingCard(true);
+    try {
+      await generatePlaylistShareCardPng({
+        name: title || "Playlist",
+        creator,
+        cover,
+        coverColor,
+        tracks,
+      });
+      showToast(isId ? "Kartu share PNG berhasil disimpan" : "Share card PNG saved");
+    } finally {
+      setGeneratingCard(false);
+      setShareOpen(false);
+    }
+  };
+
+  const handleDownloadOffline = async () => {
+    if (!tracks.length || downloadingOffline || !playlistIdResolved) return;
+    if (offlineMeta) {
+      await removeOfflinePlaylist(playlistIdResolved);
+      setOfflineMeta(null);
+      showToast(isId ? "Cache offline playlist dihapus" : "Offline cache removed");
+      return;
+    }
+    setDownloadingOffline(true);
+    setDownloadProgress({ done: 0, total: tracks.length, title: tracks[0]?.title || "" });
+    try {
+      const meta = await downloadPlaylistOffline(
+        { id: playlistIdResolved, name: title || "Playlist", tracks },
+        settings.streamQuality,
+        (done, total, currentTitle) => {
+          setDownloadProgress({ done, total, title: currentTitle });
+        }
+      );
+      setOfflineMeta(meta);
+      showToast(
+        isId
+          ? `Tersedia offline (${meta.cachedAudioCount}/${meta.trackCount} audio)`
+          : `Available offline (${meta.cachedAudioCount}/${meta.trackCount} audio)`
+      );
+    } finally {
+      setDownloadingOffline(false);
+      setDownloadProgress(null);
+    }
   };
 
   return (
@@ -274,7 +372,7 @@ export const PlaylistDetailPage: React.FC = () => {
                   </p>
                 )}
                 {tracks.length > 0 && (
-                  <div className="pt-2">
+                  <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2">
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
@@ -285,6 +383,58 @@ export const PlaylistDetailPage: React.FC = () => {
                       <Play size={16} fill="currentColor" />
                       <span>{isId ? "Putar Semua" : "Play All"}</span>
                     </motion.button>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => void handleDownloadOffline()}
+                      disabled={downloadingOffline}
+                      aria-label={isId ? "Unduh playlist untuk offline" : "Download playlist offline"}
+                      className="inline-flex items-center gap-1.5 px-4 min-h-[42px] rounded-full border border-white/25 bg-black/35 backdrop-blur-md text-xs font-semibold text-white cursor-pointer disabled:opacity-70"
+                    >
+                      {offlineMeta ? <CheckCircle2 size={15} /> : <Download size={15} />}
+                      <span>
+                        {downloadingOffline && downloadProgress
+                          ? `${downloadProgress.done}/${downloadProgress.total}`
+                          : offlineMeta
+                            ? isId
+                              ? "Tersedia Offline"
+                              : "Offline Ready"
+                            : isId
+                              ? "Unduh"
+                              : "Download"}
+                      </span>
+                    </motion.button>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => setShareOpen(true)}
+                      aria-label={isId ? "Bagikan playlist" : "Share playlist"}
+                      className="inline-flex items-center gap-1.5 px-4 min-h-[42px] rounded-full border border-white/25 bg-black/35 backdrop-blur-md text-xs font-semibold text-white cursor-pointer"
+                    >
+                      <Share2 size={15} />
+                      <span>{isId ? "Bagikan" : "Share"}</span>
+                    </motion.button>
+                  </div>
+                )}
+
+                {downloadingOffline && downloadProgress && (
+                  <div className="pt-2 max-w-xs mx-auto sm:mx-0 space-y-1">
+                    <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-200"
+                        style={{
+                          width: `${Math.round((downloadProgress.done / Math.max(1, downloadProgress.total)) * 100)}%`,
+                          backgroundColor: "var(--accent)",
+                        }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-white/80 truncate">
+                      {isId
+                        ? `Mengunduh ${downloadProgress.done}/${downloadProgress.total} lagu...`
+                        : `Downloading ${downloadProgress.done}/${downloadProgress.total} tracks...`}
+                    </p>
                   </div>
                 )}
               </div>
@@ -331,6 +481,43 @@ export const PlaylistDetailPage: React.FC = () => {
           )}
         </>
       )}
+
+      {/* Share Playlist Sheet (Link + IG Story PNG Card) — works for both custom & public */}
+      <ModalSheet
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        title={isId ? "Bagikan Playlist" : "Share Playlist"}
+      >
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => void handleShareLink()}
+            className="w-full min-h-[48px] px-4 rounded-xl border flex items-center gap-3 text-sm font-semibold cursor-pointer"
+            style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+          >
+            <Link2 size={17} />
+            <span>{isId ? "Bagikan sebagai Tautan" : "Share as Link"}</span>
+          </button>
+          <button
+            type="button"
+            disabled={generatingCard}
+            onClick={() => void handleShareCardPng()}
+            className="w-full min-h-[48px] px-4 rounded-xl flex items-center gap-3 text-sm font-semibold cursor-pointer disabled:opacity-65"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+          >
+            <ImageIcon size={17} />
+            <span>
+              {generatingCard
+                ? isId
+                  ? "Membuat Kartu PNG..."
+                  : "Creating PNG Card..."
+                : isId
+                  ? "Buat Kartu Share PNG (IG Story)"
+                  : "Create Share Card PNG (IG Story)"}
+            </span>
+          </button>
+        </div>
+      </ModalSheet>
 
       {/* Edit Custom Playlist Sheet */}
       {isCustom && customPlaylist && (
