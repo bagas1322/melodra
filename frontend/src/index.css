@@ -600,7 +600,7 @@ input[type="range"].melodra-range::-moz-range-thumb {
    ============================================================================ */
 @media (orientation: landscape) and (max-width: 1023px) {
   .pb-mobile-nav {
-    padding-bottom: 5rem !important;
+    padding-bottom: 1.5rem !important;
     padding-left: max(1.25rem, env(safe-area-inset-left, 0px)) !important;
     padding-right: calc(68px + max(0.75rem, env(safe-area-inset-right, 0px)) + 0.75rem) !important;
   }
@@ -625,13 +625,14 @@ input[type="range"].melodra-range::-moz-range-thumb {
   .mobile-pill-dock nav {
     position: fixed !important;
     right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
-    top: 50% !important;
-    transform: translateY(-50%) !important;
+    top: max(0.75rem, env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
+    transform: none !important;
     flex-direction: column !important;
     width: 60px !important;
     height: auto !important;
-    padding: 8px 4px !important;
-    gap: 6px !important;
+    padding: 6px 4px !important;
+    gap: 4px !important;
     pointer-events: auto !important;
     z-index: 40 !important;
   }
@@ -639,8 +640,8 @@ input[type="range"].melodra-range::-moz-range-thumb {
   .mobile-pill-dock nav button {
     min-width: 48px !important;
     width: 100% !important;
-    height: 44px !important;
-    padding: 4px !important;
+    height: 40px !important;
+    padding: 2px !important;
   }
 
   .mobile-pill-dock nav button span {
@@ -649,13 +650,15 @@ input[type="range"].melodra-range::-moz-range-thumb {
 
   .landscape-miniplayer {
     position: fixed !important;
+    top: auto !important;
+    left: auto !important;
     bottom: max(0.75rem, env(safe-area-inset-bottom, 0px)) !important;
-    left: max(1rem, env(safe-area-inset-left, 0px)) !important;
-    right: calc(60px + max(1.5rem, env(safe-area-inset-right, 0px)) + 0.75rem) !important;
+    right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
+    width: 264px !important;
     height: 52px !important;
-    border-radius: 16px !important;
+    border-radius: 9999px !important;
     pointer-events: auto !important;
-    z-index: 35 !important;
+    z-index: 40 !important;
   }
 
   .trending-card {
