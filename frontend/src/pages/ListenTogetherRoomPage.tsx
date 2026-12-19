@@ -71,7 +71,16 @@ export const ListenTogetherRoomPage: React.FC = () => {
 
   const [transport, setTransport] = useState<"supabase" | "broadcast">("broadcast");
   const [participants, setParticipants] = useState<RoomParticipant[]>([]);
-  const [roomQueue, setRoomQueue] = useState<RoomQueueItem[]>([]);
+  const [roomQueue, setRoomQueue] = useState<RoomQueueItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(`melodra_room_queue_${code}`);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as RoomQueueItem[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [messages, setMessages] = useState<RoomChatMessage[]>([]);
   const [floatingReactions, setFloatingReactions] = useState<RoomReaction[]>([]);
   const [mobileTab, setMobileTab] = useState<MobileTab>("player");
@@ -102,10 +111,21 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const currentTrackRef = useRef(currentTrack);
   const currentTimeRef = useRef(currentTime);
   const roomQueueRef = useRef(roomQueue);
+  const queueUpdatedAtRef = useRef<number>(0);
+  const scheduledStartRef = useRef<number | null>(null);
   isPlayingRef.current = isPlaying;
   currentTrackRef.current = currentTrack;
   currentTimeRef.current = currentTime;
   roomQueueRef.current = roomQueue;
+
+  // Persist room queue locally so refreshing doesn't wipe it back to 0
+  useEffect(() => {
+    try {
+      localStorage.setItem(`melodra_room_queue_${code}`, JSON.stringify(roomQueue));
+    } catch {
+      // Ignore quota errors.
+    }
+  }, [code, roomQueue]);
 
   const connRef = useRef<RoomConnection | null>(null);
   const suppressSyncRef = useRef(false);
@@ -118,10 +138,30 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const notifyIncomingRef = useRef(notifyIncoming);
   notifyIncomingRef.current = notifyIncoming;
 
-  const applyRemotePlayback = (track: Track | null, pos: number, shouldPlay: boolean, updatedAt: number) => {
+  const mergeQueueItems = (local: RoomQueueItem[], incoming: RoomQueueItem[]): RoomQueueItem[] => {
+    const map = new Map<string, RoomQueueItem>();
+    local.forEach((it) => map.set(it.id, it));
+    incoming.forEach((it) => map.set(it.id, it));
+    return Array.from(map.values()).sort((a, b) => a.addedAt - b.addedAt);
+  };
+
+  const applyRemotePlayback = (
+    track: Track | null,
+    pos: number,
+    shouldPlay: boolean,
+    updatedAt: number,
+    startAt?: number
+  ) => {
     if (!track) return;
-    const latency = Math.max(0, Math.min(8, (Date.now() - updatedAt) / 1000));
-    const targetPos = shouldPlay ? pos + latency : pos;
+    if (scheduledStartRef.current) {
+      window.clearTimeout(scheduledStartRef.current);
+      scheduledStartRef.current = null;
+    }
+
+    const now = Date.now();
+    const delayMs = startAt && startAt > now ? Math.min(2000, startAt - now) : 0;
+    const baseTime = startAt && startAt <= now ? pos + (now - startAt) / 1000 : shouldPlay ? pos + Math.max(0, Math.min(6, (now - updatedAt) / 1000)) : pos;
+    const targetPos = Math.max(0, baseTime);
 
     const isSameTrack = currentTrackRef.current?.id === track.id;
     suppressSyncRef.current = true;
@@ -131,6 +171,13 @@ export const ListenTogetherRoomPage: React.FC = () => {
           seek(targetPos);
           if (!shouldPlay && isPlayingRef.current) {
             togglePlay();
+          } else if (shouldPlay && delayMs > 80) {
+            if (isPlayingRef.current) togglePlay();
+            scheduledStartRef.current = window.setTimeout(() => {
+              seek(pos);
+              if (!isPlayingRef.current) togglePlay();
+              scheduledStartRef.current = null;
+            }, delayMs);
           }
         })
         .catch(() => {
@@ -142,11 +189,20 @@ export const ListenTogetherRoomPage: React.FC = () => {
       }
     } else {
       const drift = Math.abs(currentTimeRef.current - targetPos);
-      if (drift > 2) {
+      // Tighter drift correction (>1.0s) so all phones stay locked together
+      if (drift > 1.0) {
         seek(targetPos);
       }
       if (shouldPlay && !isPlayingRef.current) {
-        togglePlay();
+        if (delayMs > 80) {
+          scheduledStartRef.current = window.setTimeout(() => {
+            seek(pos);
+            if (!isPlayingRef.current) togglePlay();
+            scheduledStartRef.current = null;
+          }, delayMs);
+        } else {
+          togglePlay();
+        }
       } else if (!shouldPlay && isPlayingRef.current) {
         togglePlay();
       }
@@ -175,17 +231,26 @@ export const ListenTogetherRoomPage: React.FC = () => {
               currentTime: currentTimeRef.current,
               updatedAt: Date.now(),
               queue: roomQueueRef.current,
+              queueUpdatedAt: queueUpdatedAtRef.current,
             });
           }
           return;
         }
 
         if (ev.type === "syncStateResponse") {
-          if (ev.targetId !== myId) return;
-          if (ev.queue.length > 0 && roomQueueRef.current.length === 0) {
-            setRoomQueue(ev.queue);
+          if (ev.targetId && ev.targetId !== myId) return;
+          if (ev.queue.length > 0) {
+            const incomingTs = ev.queueUpdatedAt || 0;
+            if (incomingTs > queueUpdatedAtRef.current) {
+              queueUpdatedAtRef.current = incomingTs;
+              setRoomQueue(ev.queue);
+            } else if (roomQueueRef.current.length === 0) {
+              setRoomQueue(ev.queue);
+            } else {
+              setRoomQueue((prev) => mergeQueueItems(prev, ev.queue));
+            }
           }
-          if (ev.currentTrack && !currentTrackRef.current) {
+          if (ev.currentTrack && (!currentTrackRef.current || (isPlayingRef.current !== ev.isPlaying))) {
             applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt);
           }
           return;
@@ -193,6 +258,10 @@ export const ListenTogetherRoomPage: React.FC = () => {
 
         if (ev.type === "syncHeartbeat") {
           if (ev.senderId === myId || suppressSyncRef.current) return;
+          // Auto-reconcile if queue counts drift apart (e.g. 0 vs 3 songs)
+          if (typeof ev.queueCount === "number" && ev.queueCount !== roomQueueRef.current.length) {
+            conn.send({ type: "syncStateRequest", senderId: myId });
+          }
           if (ev.currentTrack) {
             applyRemotePlayback(ev.currentTrack, ev.currentTime, ev.isPlaying, ev.updatedAt);
           }
@@ -207,10 +276,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
         }
 
         if (ev.type === "play") {
-          suppressSyncRef.current = true;
-          seek(ev.position + Math.max(0, Math.min(4, (Date.now() - ev.at) / 1000)));
-          if (!isPlayingRef.current) togglePlay();
-          window.setTimeout(() => { suppressSyncRef.current = false; }, 250);
+          applyRemotePlayback(currentTrackRef.current, ev.position, true, ev.at, ev.startAt);
         } else if (ev.type === "pause") {
           suppressSyncRef.current = true;
           if (isPlayingRef.current) togglePlay();
@@ -220,11 +286,16 @@ export const ListenTogetherRoomPage: React.FC = () => {
           seek(ev.position);
           window.setTimeout(() => { suppressSyncRef.current = false; }, 250);
         } else if (ev.type === "changeTrack") {
-          applyRemotePlayback(ev.track, ev.position, true, ev.at);
+          applyRemotePlayback(ev.track, ev.position, true, ev.at, ev.startAt);
         } else if (ev.type === "addQueueItem") {
-          setRoomQueue((prev) => (prev.some((q) => q.id === ev.item.id) ? prev : [...prev, ev.item]));
+          queueUpdatedAtRef.current = Math.max(queueUpdatedAtRef.current, Date.now());
+          setRoomQueue((prev) => mergeQueueItems(prev, [ev.item]));
         } else if (ev.type === "updateQueue") {
-          setRoomQueue(ev.queue);
+          const ts = ev.updatedAt || Date.now();
+          if (ts >= queueUpdatedAtRef.current) {
+            queueUpdatedAtRef.current = ts;
+            setRoomQueue(ev.queue);
+          }
         } else if (ev.type === "sendMessage") {
           setMessages((prev) => (prev.some((m) => m.id === ev.message.id) ? prev : [...prev, ev.message]));
           notifyIncomingRef.current(ev.message);
@@ -243,20 +314,23 @@ export const ListenTogetherRoomPage: React.FC = () => {
           }, 2600);
         }
       },
-      (list) => setParticipants(list)
+      (list) => setParticipants(list),
+      () => {
+        // Request latest state the instant Supabase finishes subscribing
+        conn.send({ type: "syncStateRequest", senderId: myId });
+      }
     );
 
     connRef.current = conn;
     setTransport(conn.transport);
 
-    // Ask active peers/Host for latest playback state & queue right after joining
-    const reqTimer = window.setTimeout(() => {
-      conn.send({ type: "syncStateRequest", senderId: myId });
-    }, 350);
+    // Retry sync state requests to guarantee slow mobile networks receive the exact queue
+    const r1 = window.setTimeout(() => conn.send({ type: "syncStateRequest", senderId: myId }), 900);
+    const r2 = window.setTimeout(() => conn.send({ type: "syncStateRequest", senderId: myId }), 2500);
 
-    // Periodic drift correction heartbeat (~5s) from active playing peer/Host
+    // Periodic drift correction + queue count heartbeat (~3s)
     const hb = window.setInterval(() => {
-      if ((isHost || isPlayingRef.current) && currentTrackRef.current) {
+      if (currentTrackRef.current || roomQueueRef.current.length > 0) {
         conn.send({
           type: "syncHeartbeat",
           senderId: myId,
@@ -264,13 +338,19 @@ export const ListenTogetherRoomPage: React.FC = () => {
           isPlaying: isPlayingRef.current,
           currentTime: currentTimeRef.current,
           updatedAt: Date.now(),
+          queueCount: roomQueueRef.current.length,
         });
       }
-    }, 5000);
+    }, 3000);
 
     return () => {
-      window.clearTimeout(reqTimer);
+      window.clearTimeout(r1);
+      window.clearTimeout(r2);
       window.clearInterval(hb);
+      if (scheduledStartRef.current) {
+        window.clearTimeout(scheduledStartRef.current);
+        scheduledStartRef.current = null;
+      }
       conn.disconnect();
       connRef.current = null;
     };
@@ -292,8 +372,10 @@ export const ListenTogetherRoomPage: React.FC = () => {
   };
 
   const broadcastQueueUpdate = (next: RoomQueueItem[]) => {
+    const ts = Date.now();
+    queueUpdatedAtRef.current = ts;
     setRoomQueue(next);
-    connRef.current?.send({ type: "updateQueue", queue: next, senderId: myId });
+    connRef.current?.send({ type: "updateQueue", queue: next, senderId: myId, updatedAt: ts });
   };
 
   const handleCopyLink = async () => {
@@ -312,15 +394,32 @@ export const ListenTogetherRoomPage: React.FC = () => {
       return;
     }
     const nextPlaying = !isPlaying;
-    togglePlay();
+    const now = Date.now();
+    const startAt = nextPlaying ? now + 800 : undefined;
     setPendingSync(null);
-    if (!suppressSyncRef.current) {
+    if (nextPlaying) {
       connRef.current?.send({
-        type: nextPlaying ? "play" : "pause",
+        type: "play",
         position: currentTime,
         senderId: myId,
-        at: Date.now(),
+        at: now,
+        startAt,
       });
+      if (scheduledStartRef.current) window.clearTimeout(scheduledStartRef.current);
+      scheduledStartRef.current = window.setTimeout(() => {
+        if (!isPlayingRef.current) togglePlay();
+        scheduledStartRef.current = null;
+      }, 800);
+    } else {
+      togglePlay();
+      if (!suppressSyncRef.current) {
+        connRef.current?.send({
+          type: "pause",
+          position: currentTime,
+          senderId: myId,
+          at: now,
+        });
+      }
     }
   };
 
@@ -331,13 +430,18 @@ export const ListenTogetherRoomPage: React.FC = () => {
 
   const handlePlayTrackInRoom = (tr: Track) => {
     setPendingSync(null);
-    void playTrack(tr, [tr, ...roomQueue.map((q) => q.track)]);
+    const now = Date.now();
+    const startAt = now + 800;
     connRef.current?.send({
       type: "changeTrack",
       track: tr,
       position: 0,
       senderId: myId,
-      at: Date.now(),
+      at: now,
+      startAt,
+    });
+    void playTrack(tr, [tr, ...roomQueue.map((q) => q.track)]).then(() => {
+      seek(0);
     });
   };
 

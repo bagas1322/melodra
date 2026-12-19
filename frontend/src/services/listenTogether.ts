@@ -50,22 +50,23 @@ export interface RoomRecentMeta {
 }
 
 export type RoomEvent =
-  | { type: "play"; position: number; senderId: string; at: number }
+  | { type: "play"; position: number; senderId: string; at: number; startAt?: number }
   | { type: "pause"; position: number; senderId: string; at: number }
   | { type: "seek"; position: number; senderId: string; at: number }
-  | { type: "changeTrack"; track: Track; position: number; senderId: string; at: number }
+  | { type: "changeTrack"; track: Track; position: number; senderId: string; at: number; startAt?: number }
   | { type: "addQueueItem"; item: RoomQueueItem; senderId: string }
-  | { type: "updateQueue"; queue: RoomQueueItem[]; senderId: string }
+  | { type: "updateQueue"; queue: RoomQueueItem[]; senderId: string; updatedAt?: number }
   | { type: "syncStateRequest"; senderId: string }
   | {
       type: "syncStateResponse";
-      targetId: string;
+      targetId?: string;
       senderId: string;
       currentTrack: Track | null;
       isPlaying: boolean;
       currentTime: number;
       updatedAt: number;
       queue: RoomQueueItem[];
+      queueUpdatedAt?: number;
     }
   | {
       type: "syncHeartbeat";
@@ -74,6 +75,7 @@ export type RoomEvent =
       isPlaying: boolean;
       currentTime: number;
       updatedAt: number;
+      queueCount?: number;
     }
   | { type: "sendMessage"; message: RoomChatMessage }
   | { type: "editMessage"; messageId: string; text: string; senderId: string; editedAt: number }
@@ -126,7 +128,8 @@ export function connectToRoom(
   roomId: string,
   participant: RoomParticipant,
   onEvent: (event: RoomEvent) => void,
-  onPresenceChange: (participants: RoomParticipant[]) => void
+  onPresenceChange: (participants: RoomParticipant[]) => void,
+  onSubscribed?: () => void
 ): RoomConnection {
   const channelName = `melodra-room:${roomId.toUpperCase()}`;
   const peers = new Map<string, RoomParticipant>();
@@ -180,6 +183,7 @@ export function connectToRoom(
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           void sbChannel?.track({ ...participant, lastSeen: Date.now() });
+          onSubscribed?.();
         }
       });
   }
@@ -199,6 +203,9 @@ export function connectToRoom(
 
   // Initial presence ping & periodic heartbeat for BroadcastChannel tabs
   send({ type: "presencePing", participant: { ...participant, lastSeen: Date.now() } });
+  if (!useSupabase) {
+    window.setTimeout(() => onSubscribed?.(), 60);
+  }
   const heartbeat = window.setInterval(() => {
     send({ type: "presencePing", participant: { ...participant, lastSeen: Date.now() } });
     emitPresence();
