@@ -9,6 +9,9 @@ import {
 import { audioEngine } from "../services/audioEngine";
 import { prefetchAudioSource, resolveAudioSource } from "../services/audioResolver";
 import { youtubeIframeEngine } from "../services/youtubeIframeEngine";
+import { useAuth } from "../context/AuthContext";
+import { buildUserKey, loadCloudUserData, saveCloudUserData } from "../services/cloudSync";
+import { isSupabaseConfigured } from "../services/supabaseClient";
 import { SavedAlbumItem, SavedArtistItem, storage } from "../services/storage";
 import {
   AppSettings,
@@ -115,6 +118,7 @@ interface MelodraContextValue {
 const MelodraContext = createContext<MelodraContextValue | null>(null);
 
 export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user: oauthUser, provider: oauthProvider } = useAuth();
   const [settings, setSettings] = useState<AppSettings>(() => storage.getSettings());
   const [profile, setProfile] = useState<UserProfile>(() => storage.getProfile());
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => storage.getAuth());
@@ -184,6 +188,97 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => storage.setPlaylists(playlists), [playlists]);
   useEffect(() => storage.setHistory(history), [history]);
   useEffect(() => storage.setSearchHistory(searchHistory), [searchHistory]);
+
+  // Automatic Supabase cloud sync: pull & merge on login, debounced save on changes.
+  const cloudHydratedKeyRef = useRef<string | null>(null);
+  const cloudSaveTimerRef = useRef<number | null>(null);
+  const cloudUserKey = useMemo(
+    () => (oauthUser ? buildUserKey(oauthUser, oauthProvider) : null),
+    [oauthProvider, oauthUser]
+  );
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !cloudUserKey || !oauthUser) {
+      cloudHydratedKeyRef.current = null;
+      return;
+    }
+    if (cloudHydratedKeyRef.current === cloudUserKey) return;
+
+    let cancelled = false;
+    loadCloudUserData(cloudUserKey)
+      .then((cloud) => {
+        if (cancelled) return;
+        if (cloud) {
+          if (cloud.profile && cloud.profile.name) {
+            setProfile((prev) => ({ ...prev, ...cloud.profile }));
+          }
+          if (cloud.likes && cloud.likes.length > 0) {
+            setLikes((prev) => {
+              const map = new Map<string, Track>();
+              [...cloud.likes!, ...prev].forEach((t) => map.set(t.id, t));
+              return Array.from(map.values());
+            });
+          }
+          if (cloud.playlists && cloud.playlists.length > 0) {
+            setPlaylists((prev) => {
+              const map = new Map<string, Playlist>();
+              [...cloud.playlists!, ...prev].forEach((p) => map.set(p.id, p));
+              return Array.from(map.values());
+            });
+          }
+          if (cloud.savedAlbums && cloud.savedAlbums.length > 0) {
+            setSavedAlbums((prev) => {
+              const map = new Map<string, SavedAlbumItem>();
+              [...cloud.savedAlbums!, ...prev].forEach((a) => map.set(a.id, a));
+              return Array.from(map.values());
+            });
+          }
+          if (cloud.savedArtists && cloud.savedArtists.length > 0) {
+            setSavedArtists((prev) => {
+              const map = new Map<string, SavedArtistItem>();
+              [...cloud.savedArtists!, ...prev].forEach((a) => map.set(a.id, a));
+              return Array.from(map.values());
+            });
+          }
+          if (cloud.history && cloud.history.length > 0) {
+            setHistory((prev) => {
+              const map = new Map<string, PlayHistoryEntry>();
+              [...cloud.history!, ...prev].forEach((h) => map.set(`${h.track.id}:${h.playedAt}`, h));
+              return Array.from(map.values())
+                .sort((a, b) => new Date(b.playedAt).getTime() - new Date(a.playedAt).getTime())
+                .slice(0, 500);
+            });
+          }
+        }
+        cloudHydratedKeyRef.current = cloudUserKey;
+      })
+      .catch(() => {
+        cloudHydratedKeyRef.current = cloudUserKey;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudUserKey, oauthUser]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !cloudUserKey || !oauthUser) return;
+    if (cloudHydratedKeyRef.current !== cloudUserKey) return;
+    if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
+    cloudSaveTimerRef.current = window.setTimeout(() => {
+      void saveCloudUserData(cloudUserKey, oauthUser.email || "", {
+        profile,
+        likes,
+        playlists,
+        savedAlbums,
+        savedArtists,
+        history,
+      });
+    }, 1500);
+    return () => {
+      if (cloudSaveTimerRef.current) window.clearTimeout(cloudSaveTimerRef.current);
+    };
+  }, [cloudUserKey, history, likes, oauthUser, playlists, profile, savedAlbums, savedArtists]);
 
   const recordHistory = useCallback((track: Track, seconds: number) => {
     setHistory((prev) => [
