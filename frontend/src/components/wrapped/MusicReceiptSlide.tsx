@@ -169,8 +169,11 @@ export const MusicReceiptSlide: React.FC<MusicReceiptSlideProps> = ({
         <div className="receipt-zigzag-bottom" />
       </motion.div>
 
-      {/* Action Buttons (Export & Share PNG) */}
-      <div className="w-full max-w-[312px] grid grid-cols-2 gap-2 mt-4 shrink-0">
+      {/* Action Buttons (Export & Share PNG) — ignored when capturing slide to PNG */}
+      <div
+        data-export-ignore="true"
+        className="w-full max-w-[312px] grid grid-cols-2 gap-2 mt-4 shrink-0"
+      >
         <button
           type="button"
           onClick={(e) => {

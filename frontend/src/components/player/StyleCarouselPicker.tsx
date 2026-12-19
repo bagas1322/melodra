@@ -1,5 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { useEffect, useState } from "react";
+import {
+  animate,
+  AnimatePresence,
+  motion,
+  MotionValue,
+  PanInfo,
+  useMotionValue,
+  useTransform,
+} from "framer-motion";
 import { Check, X } from "lucide-react";
 import { MobilePlayerStyle, Track } from "../../types/music";
 
@@ -56,6 +64,64 @@ const STYLE_OPTIONS: StyleOption[] = [
   },
 ];
 
+const CARD_GAP = 16;
+
+interface StyleCardProps {
+  item: StyleOption;
+  idx: number;
+  cardW: number;
+  step: number;
+  trackX: MotionValue<number>;
+  isActiveIdx: boolean;
+  isApplied: boolean;
+  onPress: () => void;
+  children: React.ReactNode;
+}
+
+/**
+ * Kartu preview yang menganimasikan scale & opacity langsung dari MotionValue `trackX`
+ * di GPU compositor — ZERO React re-render per pixel saat digeser.
+ */
+const CarouselCard: React.FC<StyleCardProps> = ({
+  idx,
+  cardW,
+  step,
+  trackX,
+  isActiveIdx,
+  isApplied,
+  onPress,
+  children,
+}) => {
+  const centerX = -idx * step;
+  const scale = useTransform(trackX, [centerX - step, centerX, centerX + step], [0.88, 1, 0.88]);
+  const opacity = useTransform(trackX, [centerX - step, centerX, centerX + step], [0.55, 1, 0.55]);
+
+  return (
+    <motion.button
+      type="button"
+      onClick={onPress}
+      style={{
+        width: cardW,
+        scale,
+        opacity,
+        borderColor: isActiveIdx ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.14)",
+        boxShadow: isActiveIdx
+          ? "0 24px 54px rgba(0,0,0,0.45)"
+          : "0 10px 24px rgba(0,0,0,0.24)",
+        willChange: "transform, opacity",
+      }}
+      className="relative aspect-[9/16] max-h-[58dvh] rounded-[32px] overflow-hidden shrink-0 cursor-pointer text-left border"
+    >
+      {children}
+      {isApplied && (
+        <span className="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-white text-[#111110] flex items-center justify-center shadow-lg">
+          <Check size={14} strokeWidth={3} />
+        </span>
+      )}
+    </motion.button>
+  );
+};
+
 interface StyleCarouselPickerProps {
   open: boolean;
   onClose: () => void;
@@ -66,8 +132,8 @@ interface StyleCarouselPickerProps {
 }
 
 /**
- * Full-screen horizontal snap carousel bergaya iOS Lock Screen Wallpaper Picker
- * khusus untuk memilih 6 gaya pemutar mobile.
+ * Full-screen iOS Lock Screen Wallpaper Switcher dengan 1 sumber animasi tunggal
+ * (Framer Motion `drag="x"` + `useMotionValue` + `useTransform`) — mulus 60fps tanpa patah-patah.
  */
 export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
   open,
@@ -77,61 +143,61 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
   track,
   isId,
 }) => {
-  const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const cardRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [focusedIdx, setFocusedIdx] = useState(() =>
+  const [viewportW, setViewportW] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 390
+  );
+  const cardW = Math.min(300, Math.round(viewportW * 0.74));
+  const step = cardW + CARD_GAP;
+
+  const [activeIdx, setActiveIdx] = useState(() =>
     Math.max(0, STYLE_OPTIONS.findIndex((s) => s.id === value))
   );
+  const x = useMotionValue(-activeIdx * step);
 
-  // Sync scroll position to currently active style whenever opened
+  useEffect(() => {
+    const onResize = () => setViewportW(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // Snap to currently active style on open (single source of truth)
   useEffect(() => {
     if (!open) return;
     const idx = Math.max(0, STYLE_OPTIONS.findIndex((s) => s.id === value));
-    setFocusedIdx(idx);
-    const id = window.requestAnimationFrame(() => {
-      const card = cardRefs.current[idx];
-      card?.scrollIntoView({ behavior: "auto", inline: "center", block: "nearest" });
-    });
+    setActiveIdx(idx);
+    x.set(-idx * step);
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.cancelAnimationFrame(id);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, value, onClose]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, value, step, x, onClose]);
 
-  const handleScroll = useCallback(() => {
-    const container = scrollerRef.current;
-    if (!container) return;
-    const centerX = container.scrollLeft + container.clientWidth / 2;
-    let closest = 0;
-    let bestDist = Infinity;
-    cardRefs.current.forEach((el, i) => {
-      if (!el) return;
-      const elCenter = el.offsetLeft + el.offsetWidth / 2;
-      const dist = Math.abs(elCenter - centerX);
-      if (dist < bestDist) {
-        bestDist = dist;
-        closest = i;
-      }
+  const snapTo = (idx: number) => {
+    const clamped = Math.max(0, Math.min(STYLE_OPTIONS.length - 1, idx));
+    setActiveIdx(clamped);
+    animate(x, -clamped * step, {
+      type: "spring",
+      stiffness: 300,
+      damping: 30,
+      mass: 0.8,
     });
-    setFocusedIdx(closest);
-  }, []);
-
-  const scrollToIndex = (idx: number) => {
-    const card = cardRefs.current[idx];
-    card?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    setFocusedIdx(idx);
   };
 
-  const focused = STYLE_OPTIONS[focusedIdx] || STYLE_OPTIONS[0];
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    const projected = x.get() + info.velocity.x * 0.14;
+    const targetIdx = Math.round(-projected / step);
+    snapTo(targetIdx);
+  };
+
+  const focused = STYLE_OPTIONS[activeIdx] || STYLE_OPTIONS[0];
   const isCurrentActive = focused.id === value;
   const coverSrc = track?.cover || "";
   const titleText = track?.title || "Melodra";
   const artistText = track?.artist || "Now Playing";
 
+  // Lightweight card previews (no heavy nested backdrop-filter inside carousel cards)
   const renderPreviewCard = (item: StyleOption) => {
     if (item.id === "radial") {
       return (
@@ -143,7 +209,7 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
             <img
               src={coverSrc}
               alt=""
-              className="absolute inset-0 w-full h-full object-cover opacity-35 scale-110 blur-xl"
+              className="absolute inset-0 w-full h-full object-cover opacity-22"
             />
           )}
           <div className="relative z-10 flex items-center justify-center pt-6">
@@ -169,13 +235,6 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
     if (item.id === "vinyl") {
       return (
         <div className="relative w-full h-full flex flex-col justify-between p-5 text-white bg-[#171614] overflow-hidden">
-          {coverSrc && (
-            <img
-              src={coverSrc}
-              alt=""
-              className="absolute inset-0 w-full h-full object-cover opacity-22 scale-125 blur-2xl"
-            />
-          )}
           <div className="relative z-10 flex-1 flex items-center justify-center">
             <div className="w-44 h-44 rounded-full bg-neutral-900 border-[6px] border-neutral-800 shadow-2xl flex items-center justify-center relative">
               <div className="w-32 h-32 rounded-full border border-white/10 flex items-center justify-center">
@@ -269,12 +328,12 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
             <img
               src={coverSrc}
               alt=""
-              className="absolute inset-0 w-full h-full object-cover scale-105 opacity-75"
+              className="absolute inset-0 w-full h-full object-cover opacity-75"
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
           <div className="relative z-10 space-y-1.5 pb-2">
-            <span className="inline-block text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/20 backdrop-blur-sm">
+            <span className="inline-block text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/25">
               Canvas
             </span>
             <p className="text-lg font-bold leading-tight truncate">{titleText}</p>
@@ -306,6 +365,8 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
     );
   };
 
+  const trackOffsetPad = Math.max(0, (viewportW - cardW) / 2);
+
   return (
     <AnimatePresence>
       {open && (
@@ -317,8 +378,8 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.22 }}
-          className="fixed inset-0 z-[70] flex flex-col bg-black/55 backdrop-blur-2xl select-none"
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-[70] flex flex-col bg-black/72 backdrop-blur-xl select-none overflow-hidden"
         >
           {/* Minimal Top Header */}
           <header
@@ -348,67 +409,56 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
             </motion.button>
           </header>
 
-          {/* Horizontal Snap Carousel (iOS Lock Screen Wallpaper Switcher) */}
-          <div className="flex-1 min-h-0 flex flex-col justify-center">
-            <div
-              ref={scrollerRef}
-              onScroll={handleScroll}
-              className="flex items-center gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar py-4"
-              style={{
-                paddingLeft: "calc(50vw - min(37vw, 150px))",
-                paddingRight: "calc(50vw - min(37vw, 150px))",
+          {/* Single-source GPU draggable carousel (zero per-pixel React re-renders) */}
+          <div className="flex-1 min-h-0 flex flex-col justify-center overflow-hidden">
+            <motion.div
+              drag="x"
+              dragElastic={0.14}
+              dragMomentum={false}
+              dragConstraints={{
+                left: -(STYLE_OPTIONS.length - 1) * step,
+                right: 0,
               }}
+              onDragEnd={handleDragEnd}
+              style={{
+                x,
+                gap: CARD_GAP,
+                paddingLeft: trackOffsetPad,
+                paddingRight: trackOffsetPad,
+                willChange: "transform",
+              }}
+              className="flex items-center cursor-grab active:cursor-grabbing py-4 touch-pan-y"
             >
-              {STYLE_OPTIONS.map((item, idx) => {
-                const isFocused = idx === focusedIdx;
-                const isApplied = item.id === value;
-                return (
-                  <motion.button
-                    key={item.id}
-                    ref={(el) => {
-                      cardRefs.current[idx] = el;
-                    }}
-                    type="button"
-                    onClick={() => scrollToIndex(idx)}
-                    animate={{
-                      scale: isFocused ? 1 : 0.88,
-                      opacity: isFocused ? 1 : 0.55,
-                    }}
-                    transition={{ type: "spring", stiffness: 320, damping: 28, mass: 0.85 }}
-                    className="relative w-[74vw] max-w-[300px] aspect-[9/16] max-h-[58dvh] rounded-[32px] overflow-hidden shrink-0 snap-center cursor-pointer text-left border"
-                    style={{
-                      borderColor: isFocused ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.18)",
-                      boxShadow: isFocused
-                        ? "0 28px 60px rgba(0,0,0,0.48)"
-                        : "0 12px 28px rgba(0,0,0,0.28)",
-                      willChange: "transform, opacity",
-                    }}
-                  >
-                    {renderPreviewCard(item)}
-
-                    {isApplied && (
-                      <span className="absolute top-3.5 right-3.5 w-7 h-7 rounded-full bg-white text-[#111110] flex items-center justify-center shadow-lg">
-                        <Check size={14} strokeWidth={3} />
-                      </span>
-                    )}
-                  </motion.button>
-                );
-              })}
-            </div>
+              {STYLE_OPTIONS.map((item, idx) => (
+                <CarouselCard
+                  key={item.id}
+                  item={item}
+                  idx={idx}
+                  cardW={cardW}
+                  step={step}
+                  trackX={x}
+                  isActiveIdx={idx === activeIdx}
+                  isApplied={item.id === value}
+                  onPress={() => snapTo(idx)}
+                >
+                  {renderPreviewCard(item)}
+                </CarouselCard>
+              ))}
+            </motion.div>
 
             {/* Page Dots */}
-            <div className="flex items-center justify-center gap-2 pt-2">
+            <div className="flex items-center justify-center gap-2 pt-3">
               {STYLE_OPTIONS.map((s, idx) => (
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => scrollToIndex(idx)}
+                  onClick={() => snapTo(idx)}
                   aria-label={s.title}
                   className="h-1.5 rounded-full transition-all duration-200 cursor-pointer"
                   style={{
-                    width: idx === focusedIdx ? 22 : 6,
+                    width: idx === activeIdx ? 22 : 6,
                     backgroundColor:
-                      idx === focusedIdx ? "#FFFFFF" : "rgba(255,255,255,0.35)",
+                      idx === activeIdx ? "#FFFFFF" : "rgba(255,255,255,0.35)",
                   }}
                 />
               ))}
@@ -421,7 +471,7 @@ export const StyleCarouselPicker: React.FC<StyleCarouselPickerProps> = ({
             style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom, 0px))" }}
           >
             {isCurrentActive ? (
-              <div className="min-h-[50px] px-7 rounded-full bg-white/18 border border-white/25 text-white text-sm font-semibold inline-flex items-center gap-2 backdrop-blur-md">
+              <div className="min-h-[50px] px-7 rounded-full bg-white/18 border border-white/25 text-white text-sm font-semibold inline-flex items-center gap-2">
                 <Check size={16} strokeWidth={2.5} />
                 <span>{isId ? "Sedang Digunakan" : "Currently Active"}</span>
               </div>

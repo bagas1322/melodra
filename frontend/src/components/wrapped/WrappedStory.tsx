@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { toPng } from "html-to-image";
 import { Download, Pause, Volume2, VolumeX, X } from "lucide-react";
 import { FORMAT_DURATION } from "../../data/constants";
 import { WrappedStats } from "../../services/exporter";
@@ -46,6 +47,7 @@ const SLIDE_THEMES: SlideTheme[] = [
   { bg: "#111110", fg: "#F4F1EA", muted: "rgba(244,241,234,0.56)", accent: "#C8F135", gridClass: "wrapped-grid-dark", marqueeBg: "#C8F135", marqueeFg: "#111110", isDark: true },
 ];
 
+const SLIDE_NAMES = ["loader", "intro", "menit", "jam-puncak", "artis", "top-lagu", "usia-musik", "nota"];
 const DISPLAY_FONT = "'Anton', 'Bebas Neue', sans-serif";
 const MONO_FONT = "'JetBrains Mono', 'IBM Plex Mono', monospace";
 
@@ -134,8 +136,87 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
   const [slide, setSlide] = useState(0);
   const [loaderPct, setLoaderPct] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const activeSlideRef = useRef<HTMLDivElement | null>(null);
   const pressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+
+  const captureActiveSlideDataUrl = async (): Promise<{ dataUrl: string; filename: string } | null> => {
+    const node = activeSlideRef.current;
+    if (!node) return null;
+    try {
+      if (document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+      const themeBg = (SLIDE_THEMES[slide] || SLIDE_THEMES[0]).bg;
+      const dataUrl = await toPng(node, {
+        pixelRatio: 2.5,
+        cacheBust: true,
+        backgroundColor: themeBg,
+        filter: (el) => !(el instanceof HTMLElement && el.hasAttribute("data-export-ignore")),
+      });
+      const slideSlug = SLIDE_NAMES[slide] || `slide-${slide}`;
+      return { dataUrl, filename: `melodra-wrapped-${slideSlug}-2026.png` };
+    } catch {
+      return null;
+    }
+  };
+
+  const handleCaptureDownload = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    setIsPaused(true);
+    try {
+      const captured = await captureActiveSlideDataUrl();
+      if (!captured) {
+        await onDownloadPng();
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = captured.dataUrl;
+      a.download = captured.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } finally {
+      setIsExporting(false);
+      setIsPaused(false);
+    }
+  };
+
+  const handleCaptureShare = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    setIsPaused(true);
+    try {
+      const captured = await captureActiveSlideDataUrl();
+      if (!captured) {
+        await onSharePng();
+        return;
+      }
+      const res = await fetch(captured.dataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], captured.filename, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: "Melodra Wrapped 2026",
+        });
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = captured.dataUrl;
+      a.download = captured.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch {
+      // ignore user cancel
+    } finally {
+      setIsExporting(false);
+      setIsPaused(false);
+    }
+  };
 
   const derived = useMemo(() => {
     const trackMap = new Map<string, { track: Track; plays: number }>();
@@ -303,8 +384,9 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
     >
       {/* Story Frame (Full mobile / 9:16 desktop poster frame) */}
       <div className="relative w-full h-full sm:w-[420px] sm:h-[min(840px,94dvh)] sm:rounded-[28px] overflow-hidden border-0 sm:border sm:border-white/15 bg-[#111110]">
-        {/* Persistent Top Chrome: Segmented Progress Bar + Controls */}
+        {/* Persistent Top Chrome: Segmented Progress Bar + Controls (ignored in PNG export) */}
         <div
+          data-export-ignore="true"
           className="absolute top-0 inset-x-0 z-40 px-3.5 pb-2 space-y-2.5 pointer-events-auto"
           style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}
         >
@@ -365,9 +447,10 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
               {slide > 0 && slide < SLIDE_COUNT - 1 && (
                 <button
                   type="button"
-                  onClick={() => void onDownloadPng()}
+                  onClick={() => void handleCaptureDownload()}
+                  disabled={isExporting}
                   aria-label={isId ? "Simpan PNG" : "Save PNG"}
-                  className="w-8 h-8 flex items-center justify-center border cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center border cursor-pointer disabled:opacity-50"
                   style={{
                     color: theme.fg,
                     borderColor: theme.isDark ? "rgba(255,255,255,0.28)" : "rgba(17,17,16,0.28)",
@@ -413,6 +496,8 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={slide}
+            ref={activeSlideRef}
+            data-wrapped-slide={slide}
             initial={{ clipPath: "inset(100% 0% 0% 0%)" }}
             animate={{ clipPath: "inset(0% 0% 0% 0%)" }}
             exit={{ clipPath: "inset(0% 0% 100% 0%)" }}
@@ -709,8 +794,8 @@ export const WrappedStory: React.FC<WrappedStoryProps> = ({
                   topArtistName={topArtist?.name || "-"}
                   topTracks={derived.topTracks}
                   isId={isId}
-                  onDownloadPng={onDownloadPng}
-                  onSharePng={onSharePng}
+                  onDownloadPng={handleCaptureDownload}
+                  onSharePng={handleCaptureShare}
                 />
               )}
             </div>
