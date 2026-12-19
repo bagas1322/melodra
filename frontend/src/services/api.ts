@@ -1,6 +1,10 @@
 import { GroupedSearchResults, LyricsPayload, StreamQuality, Track } from "../types/music";
 
-const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) || "/api").replace(/\/+$/, "");
+const DEFAULT_PROD_API = "https://melodra-api-production.up.railway.app";
+const ENV_API = ((import.meta.env.VITE_API_BASE as string | undefined) || "").trim();
+const API_BASE = (
+  ENV_API || (import.meta.env.DEV ? "/api" : DEFAULT_PROD_API)
+).replace(/\/+$/, "");
 
 const CATALOG_CACHE_PREFIX = "melodra_cat_v1:";
 const CATALOG_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -49,6 +53,10 @@ async function getJson<T>(path: string, signal?: AbortSignal, timeoutMs = 10000)
         // Response body may be plain text or empty.
       }
       throw new Error(detail);
+    }
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      throw new Error(`Expected JSON from ${API_BASE}${path}`);
     }
     return (await res.json()) as T;
   } finally {
