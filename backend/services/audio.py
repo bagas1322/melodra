@@ -35,13 +35,9 @@ _resolved_cookies_path: str | None = None
 
 def _get_cookies_file() -> str | None:
     global _resolved_cookies_path
-    if _resolved_cookies_path and os.path.exists(_resolved_cookies_path):
-        return _resolved_cookies_path
-
     cookies_file = (os.getenv("YTDLP_COOKIES_FILE") or "").strip()
     if cookies_file and os.path.exists(cookies_file):
-        _resolved_cookies_path = cookies_file
-        return _resolved_cookies_path
+        return cookies_file
 
     raw_b64 = (os.getenv("YTDLP_COOKIES_B64") or "").strip()
     raw_text = (os.getenv("YTDLP_COOKIES") or "").strip()
@@ -51,8 +47,10 @@ def _get_cookies_file() -> str | None:
     try:
         content = base64.b64decode(raw_b64).decode("utf-8") if raw_b64 else raw_text
         target = os.path.join(tempfile.gettempdir(), "melodra_yt_cookies.txt")
-        with open(target, "w", encoding="utf-8") as fh:
-            fh.write(content)
+        # Always restore full cookie content if missing or shrunk by yt-dlp writes.
+        if not os.path.exists(target) or os.path.getsize(target) < max(1, len(content) // 2):
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write(content)
         _resolved_cookies_path = target
         return target
     except Exception as exc:
