@@ -96,8 +96,9 @@ interface MelodraContextValue {
   }) => Playlist;
   updatePlaylist: (
     id: string,
-    patch: Partial<Pick<Playlist, "name" | "description" | "coverDataUrl" | "coverColor">>
+    patch: Partial<Pick<Playlist, "name" | "description" | "coverDataUrl" | "coverColor" | "pinned">>
   ) => void;
+  togglePinPlaylist: (id: string) => void;
   deletePlaylist: (id: string) => void;
   addTrackToPlaylist: (playlistId: string, track: Track) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
@@ -925,10 +926,32 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const updatePlaylist = useCallback(
     (
       id: string,
-      patch: Partial<Pick<Playlist, "name" | "description" | "coverDataUrl" | "coverColor">>
+      patch: Partial<Pick<Playlist, "name" | "description" | "coverDataUrl" | "coverColor" | "pinned">>
     ) => {
       setPlaylists((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
       showToast(settings.language === "id" ? "Playlist diperbarui" : "Playlist updated");
+    },
+    [settings.language, showToast]
+  );
+
+  const togglePinPlaylist = useCallback(
+    (id: string) => {
+      setPlaylists((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p;
+          const nextPinned = !p.pinned;
+          showToast(
+            nextPinned
+              ? settings.language === "id"
+                ? "Playlist disematkan"
+                : "Playlist pinned"
+              : settings.language === "id"
+                ? "Sematan playlist dilepas"
+                : "Playlist unpinned"
+          );
+          return { ...p, pinned: nextPinned };
+        })
+      );
     },
     [settings.language, showToast]
   );
@@ -1133,6 +1156,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       savePublicPlaylist,
       duplicatePlaylist,
       updatePlaylist,
+      togglePinPlaylist,
       deletePlaylist,
       addTrackToPlaylist,
       removeTrackFromPlaylist,
@@ -1203,6 +1227,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       toggleSaveAlbum,
       toggleSaveArtist,
       togglePlay,
+      togglePinPlaylist,
       toggleShuffle,
       updatePlaylist,
       updateProfile,

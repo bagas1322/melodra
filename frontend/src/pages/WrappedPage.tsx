@@ -19,7 +19,7 @@ export const WrappedPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialPeriod: PeriodMode = searchParams.get("period") === "year" ? "year" : "1m";
-  const { history, profile, settings, showToast } = useMelodra();
+  const { history, likes, playlists, profile, settings, showToast } = useMelodra();
   const isId = settings.language === "id";
 
   const [period, setPeriod] = useState<PeriodMode>(initialPeriod);
@@ -36,19 +36,34 @@ export const WrappedPage: React.FC = () => {
   const [storyOpen, setStoryOpen] = useState(false);
   const [storySlide, setStorySlide] = useState(0);
 
+  const STORY_SLIDE_COUNT = 6;
+  const STORY_DURATION_MS = 6500;
+
   useEffect(() => {
     if (!storyOpen) return;
     const timer = window.setInterval(() => {
       setStorySlide((prev) => {
-        if (prev >= 3) {
+        if (prev >= STORY_SLIDE_COUNT - 1) {
           setStoryOpen(false);
           return 0;
         }
         return prev + 1;
       });
-    }, 3800);
+    }, STORY_DURATION_MS);
     return () => window.clearInterval(timer);
   }, [storyOpen]);
+
+  const topTracksList = useMemo(() => {
+    const map = new Map<string, { id: string; title: string; artist: string; cover: string; plays: number }>();
+    history.forEach(({ track }) => {
+      const existing = map.get(track.id);
+      if (existing) existing.plays += 1;
+      else map.set(track.id, { id: track.id, title: track.title, artist: track.artist, cover: track.cover, plays: 1 });
+    });
+    return Array.from(map.values())
+      .sort((a, b) => b.plays - a.plays)
+      .slice(0, 5);
+  }, [history]);
 
   const selectedTheme = CARD_THEMES.find((t) => t.id === themeId) || CARD_THEMES[0];
 
@@ -469,13 +484,14 @@ export const WrappedPage: React.FC = () => {
           >
             {/* Top progress bars & close */}
             <div className="space-y-3 relative z-10">
-              <div className="grid grid-cols-4 gap-1.5">
-                {[0, 1, 2, 3].map((i) => (
+              <div className="grid grid-cols-6 gap-1.5">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
                   <div key={i} className="h-1 rounded-full overflow-hidden bg-white/20">
                     <motion.div
+                      key={`${i}-${storySlide}`}
                       initial={{ width: i < storySlide ? "100%" : "0%" }}
                       animate={{ width: i <= storySlide ? "100%" : "0%" }}
-                      transition={{ duration: i === storySlide ? 3.8 : 0.2, ease: "linear" }}
+                      transition={{ duration: i === storySlide ? STORY_DURATION_MS / 1000 : 0.2, ease: "linear" }}
                       className="h-full rounded-full"
                       style={{ backgroundColor: selectedTheme.accent }}
                     />
@@ -501,7 +517,7 @@ export const WrappedPage: React.FC = () => {
             <div
               className="flex-1 flex flex-col items-center justify-center text-center max-w-sm mx-auto w-full px-4 cursor-pointer"
               onClick={() => {
-                if (storySlide >= 3) setStoryOpen(false);
+                if (storySlide >= STORY_SLIDE_COUNT - 1) setStoryOpen(false);
                 else setStorySlide((s) => s + 1);
               }}
             >
@@ -509,19 +525,20 @@ export const WrappedPage: React.FC = () => {
                 {storySlide === 0 && (
                   <motion.div
                     key="slide-intro"
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -12 }}
+                    initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 1.04, y: -16 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
                     className="space-y-3"
                   >
                     <p className="text-xs font-bold uppercase tracking-widest" style={{ color: selectedTheme.accent }}>
                       {profile.name}
                     </p>
-                    <h2 className="font-display text-5xl font-bold leading-none">
+                    <h2 className="font-display text-6xl font-bold leading-none tracking-tight">
                       Wrapped
                     </h2>
                     <p className="text-sm" style={{ color: selectedTheme.muted }}>
-                      {isId ? "Ringkasan musikmu siap diputar." : "Your listening recap."}
+                      {isId ? "Perjalanan musikmu siap diputar." : "Your listening journey recap."}
                     </p>
                   </motion.div>
                 )}
@@ -529,18 +546,25 @@ export const WrappedPage: React.FC = () => {
                 {storySlide === 1 && (
                   <motion.div
                     key="slide-stats"
-                    initial={{ opacity: 0, y: 16 }}
+                    initial={{ opacity: 0, y: 24 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -12 }}
+                    exit={{ opacity: 0, y: -16 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
                     className="space-y-6"
                   >
                     <div>
                       <p className="text-xs uppercase tracking-widest" style={{ color: selectedTheme.muted }}>
                         {isId ? "Total Putar" : "Total Plays"}
                       </p>
-                      <p className="font-display text-7xl font-bold tabular-nums mt-1" style={{ color: selectedTheme.accent }}>
+                      <motion.p
+                        initial={{ scale: 0.7 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: "spring", stiffness: 240, damping: 18 }}
+                        className="font-display text-7xl font-bold tabular-nums mt-1"
+                        style={{ color: selectedTheme.accent }}
+                      >
                         {stats.totalPlays}
-                      </p>
+                      </motion.p>
                     </div>
                     <div>
                       <p className="text-xs uppercase tracking-widest" style={{ color: selectedTheme.muted }}>
@@ -555,30 +579,43 @@ export const WrappedPage: React.FC = () => {
 
                 {storySlide === 2 && (
                   <motion.div
-                    key="slide-track"
-                    initial={{ opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    className="space-y-4 w-full"
+                    key="slide-top-tracks"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -14 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
+                    className="space-y-4 w-full text-left"
                   >
-                    <p className="text-xs font-bold uppercase tracking-widest" style={{ color: selectedTheme.accent }}>
-                      01 / Top Track
+                    <p className="text-xs font-bold uppercase tracking-widest text-center" style={{ color: selectedTheme.accent }}>
+                      {isId ? "Lagu Paling Sering Didengar" : "Your Top Songs"}
                     </p>
-                    {stats.topTrack?.cover && (
-                      <img
-                        src={stats.topTrack.cover}
-                        alt={stats.topTrack.title}
-                        className="w-52 h-52 mx-auto rounded-2xl object-cover border"
-                        style={{ borderColor: selectedTheme.border }}
-                      />
-                    )}
-                    <div>
-                      <h3 className="font-display text-3xl font-bold truncate">
-                        {stats.topTrack?.title || "-"}
-                      </h3>
-                      <p className="text-sm mt-1" style={{ color: selectedTheme.muted }}>
-                        {stats.topTrack?.artist || "-"}
-                      </p>
+                    <div className="space-y-2.5">
+                      {topTracksList.length === 0 ? (
+                        <p className="text-sm text-center" style={{ color: selectedTheme.muted }}>-</p>
+                      ) : (
+                        topTracksList.map((t, idx) => (
+                          <motion.div
+                            key={t.id}
+                            initial={{ opacity: 0, x: -16 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: idx * 0.1 }}
+                            className="flex items-center gap-3 p-2 rounded-xl border"
+                            style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}
+                          >
+                            <span className="w-5 text-xs font-bold tabular-nums text-center" style={{ color: selectedTheme.accent }}>
+                              {idx + 1}
+                            </span>
+                            <img src={t.cover} alt={t.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold truncate">{t.title}</p>
+                              <p className="text-[11px] truncate" style={{ color: selectedTheme.muted }}>{t.artist}</p>
+                            </div>
+                            <span className="text-[11px] font-bold tabular-nums" style={{ color: selectedTheme.accent }}>
+                              {t.plays}x
+                            </span>
+                          </motion.div>
+                        ))
+                      )}
                     </div>
                   </motion.div>
                 )}
@@ -586,20 +623,110 @@ export const WrappedPage: React.FC = () => {
                 {storySlide === 3 && (
                   <motion.div
                     key="slide-artist"
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -12 }}
+                    initial={{ opacity: 0, scale: 0.94 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
                     className="space-y-4 w-full"
                   >
                     <p className="text-xs font-bold uppercase tracking-widest" style={{ color: selectedTheme.accent }}>
-                      02 / Top Artist & Genre
+                      {isId ? "Artis Teratas" : "Top Artists"}
                     </p>
-                    <h3 className="font-display text-4xl font-bold">
+                    <h3 className="font-display text-4xl font-bold leading-tight">
                       {stats.topArtist?.name || "-"}
                     </h3>
-                    <p className="text-base font-semibold" style={{ color: selectedTheme.muted }}>
-                      {stats.topGenre}
+                    <p className="text-sm font-semibold" style={{ color: selectedTheme.muted }}>
+                      {isId ? "Genre Dominan: " : "Top Genre: "} {stats.topGenre}
                     </p>
+                    <div className="space-y-1.5 pt-2">
+                      {stats.topArtists.slice(0, 4).map((a, i) => (
+                        <div key={a.name + i} className="flex items-center justify-between text-xs px-3 py-2 rounded-lg" style={{ backgroundColor: selectedTheme.surface }}>
+                          <span className="font-semibold truncate">{i + 1}. {a.name}</span>
+                          <span className="tabular-nums font-bold" style={{ color: selectedTheme.accent }}>{a.plays}x</span>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+
+                {storySlide === 4 && (
+                  <motion.div
+                    key="slide-likes"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -14 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
+                    className="space-y-4 w-full text-left"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-widest text-center" style={{ color: selectedTheme.accent }}>
+                      {isId ? "Lagu yang Kamu Sukai" : "Liked Songs"}
+                    </p>
+                    <p className="text-center font-display text-5xl font-bold tabular-nums">
+                      {likes.length}
+                    </p>
+                    <div className="space-y-2">
+                      {likes.slice(0, 4).map((t, idx) => (
+                        <motion.div
+                          key={t.id}
+                          initial={{ opacity: 0, x: 16 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: idx * 0.1 }}
+                          className="flex items-center gap-3 p-2 rounded-xl border"
+                          style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}
+                        >
+                          <img src={t.cover} alt={t.title} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold truncate">{t.title}</p>
+                            <p className="text-[11px] truncate" style={{ color: selectedTheme.muted }}>{t.artist}</p>
+                          </div>
+                        </motion.div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+
+                {storySlide === 5 && (
+                  <motion.div
+                    key="slide-playlists"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -14 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 24 }}
+                    className="space-y-4 w-full text-left"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-widest text-center" style={{ color: selectedTheme.accent }}>
+                      {isId ? "Playlist Koleksi Kamu" : "Your Playlists"}
+                    </p>
+                    <p className="text-center font-display text-5xl font-bold tabular-nums">
+                      {playlists.length}
+                    </p>
+                    <div className="space-y-2">
+                      {playlists.slice(0, 4).map((pl, idx) => {
+                        const cover = pl.coverDataUrl || pl.coverUrl || pl.tracks[0]?.cover || "";
+                        return (
+                          <motion.div
+                            key={pl.id}
+                            initial={{ opacity: 0, y: 12 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: idx * 0.1 }}
+                            className="flex items-center gap-3 p-2 rounded-xl border"
+                            style={{ backgroundColor: selectedTheme.surface, borderColor: selectedTheme.border }}
+                          >
+                            {cover ? (
+                              <img src={cover} alt={pl.name} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                            ) : (
+                              <div className="w-10 h-10 rounded-lg shrink-0" style={{ backgroundColor: pl.coverColor || selectedTheme.accent }} />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold truncate">{pl.name}</p>
+                              <p className="text-[11px] truncate" style={{ color: selectedTheme.muted }}>
+                                {pl.tracks.length} {isId ? "lagu" : "tracks"}
+                              </p>
+                            </div>
+                          </motion.div>
+                        );
+                      })}
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>

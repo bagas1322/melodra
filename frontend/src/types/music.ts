@@ -64,6 +64,7 @@ export interface Playlist {
   coverUrl?: string;
   coverDataUrl?: string;
   coverColor?: string;
+  pinned?: boolean;
 }
 
 export interface PlayHistoryEntry {

@@ -126,7 +126,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             onClick={() => navigate("/now-playing")}
             className="flex items-center gap-3 min-w-0 w-72 text-left cursor-pointer"
           >
-            <img
+            <motion.img
+              layoutId="melodra-active-artwork"
+              transition={{ type: "spring", stiffness: 320, damping: 30 }}
               src={currentTrack.cover}
               alt={currentTrack.album || currentTrack.title}
               className="w-12 h-12 rounded-md object-cover shrink-0 border"

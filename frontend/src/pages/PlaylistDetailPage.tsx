@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useScroll, useTransform } from "framer-motion";
 import { Bookmark, ChevronLeft, Copy, Image as ImageIcon, ListMusic, Pencil, Play, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { BANNER_COLOR_OPTIONS } from "../data/constants";
@@ -23,6 +23,10 @@ export const PlaylistDetailPage: React.FC = () => {
     settings,
   } = useMelodra();
   const isId = settings.language === "id";
+  const { scrollY } = useScroll();
+  const bannerY = useTransform(scrollY, [0, 320], [0, 72]);
+  const bannerScale = useTransform(scrollY, [0, 320], [1, 1.14]);
+  const bannerOpacity = useTransform(scrollY, [0, 260], [0.9, 0.25]);
 
   const storedPlaylist = playlists.find((p) => p.id === id);
   const customPlaylist = storedPlaylist?.isCustom ? storedPlaylist : undefined;
@@ -196,48 +200,76 @@ export const PlaylistDetailPage: React.FC = () => {
         <ErrorState message={error || "Playlist tidak ditemukan."} />
       ) : (
         <>
-          <header className="flex flex-col sm:flex-row sm:items-end gap-5">
-            <div
-              className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl overflow-hidden border shrink-0 mx-auto sm:mx-0 flex items-center justify-center"
-              style={{ backgroundColor: coverColor, borderColor: "var(--border)" }}
+          {/* Smooth Spotify-style parallax backdrop banner */}
+          <div className="relative overflow-hidden rounded-3xl border px-4 py-6 sm:p-7" style={{ borderColor: "var(--border)" }}>
+            <motion.div
+              aria-hidden="true"
+              style={{
+                y: bannerY,
+                scale: bannerScale,
+                opacity: bannerOpacity,
+                backgroundColor: coverColor,
+              }}
+              className="absolute inset-0 pointer-events-none"
             >
-              {cover ? (
-                <img src={cover} alt={title} className="w-full h-full object-cover" />
-              ) : (
-                <ListMusic size={48} strokeWidth={1.5} style={{ color: "#F8F6F2", opacity: 0.85 }} />
+              {cover && (
+                <img
+                  src={cover}
+                  alt=""
+                  className="w-full h-full object-cover blur-2xl scale-110 opacity-75"
+                />
               )}
-            </div>
-            <div className="min-w-0 flex-1 text-center sm:text-left space-y-1.5">
-              <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: "var(--accent)" }}>
-                Playlist
-              </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold leading-tight" style={{ color: "var(--text-primary)" }}>
-                {title}
-              </h1>
-              <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-                {creator} · {tracks.length} {isId ? "lagu" : "tracks"}
-              </p>
-              {description && (
-                <p className="text-xs line-clamp-2" style={{ color: "var(--text-secondary)" }}>
-                  {description}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: "linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.58) 100%)",
+                }}
+              />
+            </motion.div>
+
+            <header className="relative z-10 flex flex-col sm:flex-row sm:items-end gap-5">
+              <div
+                className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl overflow-hidden border shrink-0 mx-auto sm:mx-0 flex items-center justify-center shadow-2xl"
+                style={{ backgroundColor: coverColor, borderColor: "rgba(255,255,255,0.22)" }}
+              >
+                {cover ? (
+                  <img src={cover} alt={title} className="w-full h-full object-cover" />
+                ) : (
+                  <ListMusic size={48} strokeWidth={1.5} style={{ color: "#F8F6F2", opacity: 0.85 }} />
+                )}
+              </div>
+              <div className="min-w-0 flex-1 text-center sm:text-left space-y-1.5">
+                <p className="text-xs font-semibold uppercase tracking-widest text-white/80">
+                  Playlist
                 </p>
-              )}
-              {tracks.length > 0 && (
-                <div className="pt-2">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    onClick={handlePlayAll}
-                    className="inline-flex items-center gap-2 px-5 min-h-[42px] rounded-full text-sm font-semibold cursor-pointer"
-                    style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-                  >
-                    <Play size={16} fill="currentColor" />
-                    <span>{isId ? "Putar Semua" : "Play All"}</span>
-                  </motion.button>
-                </div>
-              )}
-            </div>
-          </header>
+                <h1 className="font-display text-2xl sm:text-3xl font-bold leading-tight text-white">
+                  {title}
+                </h1>
+                <p className="text-sm text-white/80">
+                  {creator} · {tracks.length} {isId ? "lagu" : "tracks"}
+                </p>
+                {description && (
+                  <p className="text-xs line-clamp-2 text-white/75">
+                    {description}
+                  </p>
+                )}
+                {tracks.length > 0 && (
+                  <div className="pt-2">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={handlePlayAll}
+                      className="inline-flex items-center gap-2 px-5 min-h-[42px] rounded-full text-sm font-semibold cursor-pointer"
+                      style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                    >
+                      <Play size={16} fill="currentColor" />
+                      <span>{isId ? "Putar Semua" : "Play All"}</span>
+                    </motion.button>
+                  </div>
+                )}
+              </div>
+            </header>
+          </div>
 
           {tracks.length === 0 ? (
             <EmptyState

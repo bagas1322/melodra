@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import { ChevronLeft, ChevronRight, Disc3, Play } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { GENRES } from "../data/constants";
 import { DiscoverPlaylist, fetchCharts, fetchDiscover, fetchGenreTracks } from "../services/api";
@@ -24,6 +25,13 @@ export const HomePage: React.FC = () => {
   const [genreLoading, setGenreLoading] = useState(true);
   const [genreError, setGenreError] = useState<string | null>(null);
   const [artistPlaylists, setArtistPlaylists] = useState<DiscoverPlaylist[]>([]);
+  const recentScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollRecent = (dir: -1 | 1) => {
+    const el = recentScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 320, behavior: "smooth" });
+  };
 
   const loadCharts = (region: "id" | "global") => {
     setChartsLoading(true);
@@ -77,7 +85,7 @@ export const HomePage: React.FC = () => {
         seen.add(entry.track.id);
         list.push(entry.track);
       }
-      if (list.length >= 6) break;
+      if (list.length >= 10) break;
     }
     return list;
   }, [history]);
@@ -158,13 +166,38 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* Recently Played */}
+      {/* Recently Played — Horizontal Carousel capped at 10 items with arrow buttons */}
       {recentTracks.length > 0 && (
         <section className="space-y-4">
-          <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
-            {isId ? "Baru Diputar" : "Recently Played"}
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
+              {isId ? "Baru Diputar" : "Recently Played"}
+            </h2>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollRecent(-1)}
+                aria-label="Geser kiri"
+                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollRecent(1)}
+                aria-label="Geser kanan"
+                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80"
+                style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+          <div
+            ref={recentScrollRef}
+            className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1 scroll-smooth"
+          >
             {recentTracks.map((track) => (
               <motion.button
                 key={track.id}
@@ -174,10 +207,10 @@ export const HomePage: React.FC = () => {
                   void playTrack(track, recentTracks);
                   navigate("/now-playing");
                 }}
-                className="text-left group cursor-pointer"
+                className="w-[144px] sm:w-[164px] shrink-0 text-left group cursor-pointer"
               >
                 <div
-                  className="aspect-square rounded-lg overflow-hidden border mb-2"
+                  className="aspect-square rounded-xl overflow-hidden border mb-2"
                   style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
                 >
                   <img src={track.cover} alt={track.album || track.title} className="w-full h-full object-cover" loading="lazy" />
@@ -194,16 +227,52 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* Apple Music-style Popular Artist Playlists */}
+      {/* Auto-generated "Your Top Songs 2026" Wrapped Playlist Card */}
+      {history.length >= 1 && (
+        <section className="space-y-3">
+          <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
+            {isId ? "Dibuat untuk Kamu" : "Made for You"}
+          </h2>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.98 }}
+            onClick={() => navigate("/wrapped")}
+            className="w-full sm:max-w-sm text-left rounded-2xl border p-4 flex items-center gap-4 cursor-pointer overflow-hidden relative"
+            style={{
+              background: "linear-gradient(135deg, #1E1B4B 0%, #7C3AED 55%, #EC4899 100%)",
+              borderColor: "rgba(255,255,255,0.2)",
+              color: "#FFFFFF",
+            }}
+          >
+            <div className="w-16 h-16 rounded-xl bg-white/15 backdrop-blur flex flex-col items-center justify-center shrink-0 border border-white/25">
+              <Disc3 size={24} />
+              <span className="text-[10px] font-bold tracking-wider mt-0.5">{new Date().getFullYear()}</span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/80">
+                Melodra Wrapped
+              </p>
+              <p className="font-display text-lg font-bold truncate">
+                Your Top Songs {new Date().getFullYear()}
+              </p>
+              <p className="text-xs text-white/80 truncate mt-0.5">
+                {history.length} {isId ? "putaran tercatat · Lihat Story" : "plays recorded · Open Story"}
+              </p>
+            </div>
+          </motion.button>
+        </section>
+      )}
+
+      {/* Spotify Radio-style Popular Artist Playlists */}
       {artistPlaylists.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-xl font-bold" style={{ color: "var(--text-primary)" }}>
-                {isId ? "Playlist Artis Populer" : "Popular Artist Playlists"}
+                {isId ? "Radio & Playlist Artis Populer" : "Popular Artist Radio"}
               </h2>
               <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                {isId ? "Koleksi pilihan dari artis favorit dalam satu daftar putar." : "Curated essentials from popular artists."}
+                {isId ? "Kurasi terbaik dari artis favoritmu." : "Curated stations from popular artists."}
               </p>
             </div>
             <button
@@ -216,36 +285,56 @@ export const HomePage: React.FC = () => {
             </button>
           </div>
           <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
-            {artistPlaylists.map((pl) => (
-              <motion.button
-                key={pl.id}
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => navigate(`/playlist/${encodeURIComponent(pl.id)}`)}
-                className="w-[164px] sm:w-[184px] shrink-0 text-left rounded-2xl border p-2.5 flex flex-col gap-2.5 cursor-pointer transition-opacity hover:opacity-90 melodra-glass"
-                style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
-              >
-                <div
-                  className="aspect-square rounded-xl overflow-hidden border w-full"
-                  style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}
+            {artistPlaylists.map((pl, idx) => {
+              const cardColors = ["#F4A582", "#9CC5F8", "#8BE6CA", "#9CF2A6", "#E5C67E", "#D6A8F5"];
+              const bg = cardColors[idx % cardColors.length];
+              return (
+                <motion.button
+                  key={pl.id}
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => navigate(`/playlist/${encodeURIComponent(pl.id)}`)}
+                  className="w-[172px] sm:w-[188px] shrink-0 text-left rounded-2xl p-3 flex flex-col gap-3 cursor-pointer group transition-transform hover:-translate-y-0.5"
+                  style={{ backgroundColor: bg, color: "#111113" }}
                 >
-                  <img
-                    src={pl.cover}
-                    alt={pl.title}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                </div>
-                <div className="min-w-0 px-0.5">
-                  <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-                    {pl.title}
-                  </p>
-                  <p className="text-[11px] truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                    {pl.trackCount} {isId ? "lagu" : "tracks"}
-                  </p>
-                </div>
-              </motion.button>
-            ))}
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest opacity-80">
+                    <span>MELODRA</span>
+                    <span>RADIO</span>
+                  </div>
+                  <div className="relative h-24 flex items-center justify-center">
+                    <img
+                      src={pl.cover}
+                      alt=""
+                      className="w-14 h-14 rounded-full object-cover opacity-75 -mr-5 border-2 border-black/10"
+                      loading="lazy"
+                    />
+                    <img
+                      src={pl.cover}
+                      alt={pl.title}
+                      className="relative z-10 w-20 h-20 rounded-full object-cover shadow-xl border-2 border-white/70"
+                      loading="lazy"
+                    />
+                    <img
+                      src={pl.cover}
+                      alt=""
+                      className="w-14 h-14 rounded-full object-cover opacity-75 -ml-5 border-2 border-black/10"
+                      loading="lazy"
+                    />
+                    <span className="absolute right-1 bottom-0 z-20 w-9 h-9 rounded-full bg-black text-white flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Play size={15} fill="currentColor" />
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-display text-base font-bold truncate leading-tight">
+                      {pl.title}
+                    </p>
+                    <p className="text-[11px] font-medium opacity-75 truncate mt-0.5">
+                      {pl.trackCount} {isId ? "lagu pilihan" : "tracks"}
+                    </p>
+                  </div>
+                </motion.button>
+              );
+            })}
           </div>
         </section>
       )}

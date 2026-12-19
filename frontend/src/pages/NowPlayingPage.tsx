@@ -212,24 +212,50 @@ export const NowPlayingPage: React.FC = () => {
       );
     }
     return (
-      <div className={compact ? "space-y-3.5 py-6" : "space-y-4 py-6"}>
+      <div className={compact ? "space-y-4 py-10" : "space-y-5 py-12"}>
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
+          const dist = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
+          const blurPx = !lyrics.synced || isActive ? 0 : Math.min(3.6, dist * 1.15);
+          const opacityVal = !lyrics.synced
+            ? 0.88
+            : isActive
+              ? 1
+              : dist === 1
+                ? 0.5
+                : dist === 2
+                  ? 0.3
+                  : 0.16;
+          const scaleVal = isActive ? 1.06 : dist === 1 ? 0.97 : 0.93;
           return (
-            <button
+            <motion.button
               key={`${idx}-${line.time}`}
               ref={isActive ? activeLyricRef : null}
               type="button"
               onClick={() => lyrics.synced && seek(line.time)}
-              className={`block w-full text-left font-display leading-snug origin-left transition-all duration-300 cursor-pointer ${
-                isActive
-                  ? "text-2xl font-bold my-3 scale-[1.02] opacity-100"
-                  : "text-lg font-medium opacity-40 hover:opacity-70"
+              animate={{
+                scale: isActive && isPlaying ? [1.04, 1.07, 1.04] : scaleVal,
+                opacity: opacityVal,
+              }}
+              transition={
+                isActive && isPlaying
+                  ? {
+                      scale: { duration: 3.4, repeat: Infinity, ease: "easeInOut" },
+                      opacity: { duration: 0.25 },
+                    }
+                  : { type: "spring", stiffness: 280, damping: 26 }
+              }
+              className={`block w-full text-left font-display leading-snug origin-left cursor-pointer hover:opacity-85 ${
+                isActive ? "text-2xl sm:text-3xl font-bold my-4" : "text-lg sm:text-xl font-semibold"
               }`}
-              style={{ color: "var(--text-primary)" }}
+              style={{
+                color: "var(--text-primary)",
+                filter: blurPx > 0 ? `blur(${blurPx}px)` : "none",
+                transition: "filter 340ms ease",
+              }}
             >
               {line.text || "..."}
-            </button>
+            </motion.button>
           );
         })}
       </div>

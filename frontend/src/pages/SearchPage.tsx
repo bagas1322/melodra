@@ -467,22 +467,56 @@ export const SearchPage: React.FC = () => {
             </section>
           )}
 
-          {/* Genre Grid sending exact slug & query */}
+          {/* Spotify-style "Browse all" vibrant genre/mood grid */}
           <section className="space-y-4">
             <h2 className="font-display text-lg font-bold" style={{ color: "var(--text-primary)" }}>
-              {isId ? "Jelajah Genre" : "Browse Genres"}
+              {isId ? "Jelajahi Semua" : "Browse all"}
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-              {GENRES.map((g) => (
+              {[
+                { slug: "pop", label: "Pop", bg: "#E1118C", sub: "Top Hits" },
+                { slug: "indie", label: "Indie", bg: "#509BF5", sub: "Alt & Local" },
+                { slug: "rnb", label: "R&B", bg: "#B02897", sub: "Soul & Smooth" },
+                { slug: "hip-hop", label: "Hip-Hop", bg: "#BA5D07", sub: "Rap & Trap" },
+                { slug: "dj-remix", label: "DJ & Remix", bg: "#148A08", sub: "Club & EDM" },
+                { slug: "acoustic", label: "Akustik", bg: "#608108", sub: "Warm & Chill" },
+                { slug: "rock", label: "Rock", bg: "#E61E32", sub: "Classics" },
+                { slug: "jazz", label: "Jazz", bg: "#477D95", sub: "Late Night" },
+                { slug: "lofi", label: "Lo-Fi", bg: "#8D67AB", sub: "Focus Beats" },
+                { slug: "kpop", label: "K-Pop", bg: "#E8115B", sub: "Seoul Hits" },
+                { slug: "indonesia", label: "Musik ID", bg: "#1E3264", sub: "Nasional" },
+                { slug: "dangdut", label: "Koplo", bg: "#0D73EC", sub: "Viral ID" },
+              ].map((tile) => (
                 <motion.button
-                  key={g.slug}
+                  key={tile.slug}
                   type="button"
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => applyGenre(g.slug)}
-                  className="h-28 sm:h-32 rounded-xl p-4 flex flex-col justify-end text-left cursor-pointer border border-transparent"
-                  style={{ backgroundColor: g.bg, color: g.ink }}
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => {
+                    if (GENRES.some((g) => g.slug === tile.slug)) {
+                      applyGenre(tile.slug);
+                    } else {
+                      applySearch(tile.label);
+                    }
+                  }}
+                  className="relative h-28 sm:h-32 rounded-xl p-4 flex flex-col justify-start text-left cursor-pointer overflow-hidden border border-white/10"
+                  style={{ backgroundColor: tile.bg, color: "#FFFFFF" }}
                 >
-                  <span className="font-display text-2xl font-bold tracking-tight">{g.label}</span>
+                  <span className="font-display text-lg sm:text-xl font-bold tracking-tight relative z-10 leading-tight">
+                    {tile.label}
+                  </span>
+                  <span className="text-[11px] font-medium text-white/80 relative z-10 mt-0.5">
+                    {tile.sub}
+                  </span>
+                  {/* Tilted Spotify-style decorative card in bottom-right corner */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute -right-3 -bottom-3 w-16 h-16 sm:w-20 sm:h-20 rounded-lg rotate-[24deg] flex items-center justify-center font-display font-bold text-xs tracking-wider shadow-xl border border-white/25"
+                    style={{
+                      background: "linear-gradient(135deg, rgba(255,255,255,0.34), rgba(0,0,0,0.28))",
+                    }}
+                  >
+                    {tile.label.slice(0, 3).toUpperCase()}
+                  </div>
                 </motion.button>
               ))}
             </div>

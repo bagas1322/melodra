@@ -1,21 +1,72 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Disc3, Heart, ListMusic, Plus, User } from "lucide-react";
+import { Disc3, Heart, ListMusic, Pin, Plus, Share2, Trash2, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useMelodra } from "../store/useMelodraStore";
+import { Playlist } from "../types/music";
 import { ModalSheet } from "../components/common/ModalSheet";
 
 type FilterTab = "all" | "playlists" | "likes" | "artists" | "albums";
 
 export const LibraryPage: React.FC = () => {
   const navigate = useNavigate();
-  const { likes, savedAlbums: explicitAlbums, savedArtists: explicitArtists, playlists, createPlaylist, settings } = useMelodra();
+  const {
+    likes,
+    savedAlbums: explicitAlbums,
+    savedArtists: explicitArtists,
+    playlists,
+    createPlaylist,
+    togglePinPlaylist,
+    deletePlaylist,
+    showToast,
+    settings,
+  } = useMelodra();
   const isId = settings.language === "id";
 
   const [tab, setTab] = useState<FilterTab>("all");
   const [createOpen, setCreateOpen] = useState(false);
+  const [menuPlaylist, setMenuPlaylist] = useState<Playlist | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
+
+  const sortedPlaylists = useMemo(
+    () =>
+      [...playlists].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))),
+    [playlists]
+  );
+
+  const startLongPress = (pl: Playlist) => {
+    longPressTriggeredRef.current = false;
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      setMenuPlaylist(pl);
+    }, 450);
+  };
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleSharePlaylist = async (pl: Playlist) => {
+    const url = `${window.location.origin}/playlist/${encodeURIComponent(pl.id)}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: pl.name, text: `${pl.name} · Melodra`, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        showToast(isId ? "Tautan playlist disalin" : "Playlist link copied");
+      }
+    } catch {
+      // User cancelled share dialog.
+    }
+    setMenuPlaylist(null);
+  };
 
   // Library only reflects items explicitly liked or added to user playlists (never passive play history).
   const explicitTracks = useMemo(
@@ -165,23 +216,36 @@ export const LibraryPage: React.FC = () => {
           </motion.button>
         )}
 
-        {/* User custom & saved playlists */}
+        {/* User custom & saved playlists (supports right-click & mobile long-press menu) */}
         {showPlaylists &&
-          playlists.map((pl) => {
+          sortedPlaylists.map((pl) => {
             const coverImg = pl.coverDataUrl || pl.coverUrl || pl.tracks[0]?.cover || "";
             return (
               <motion.button
                 key={pl.id}
                 type="button"
                 whileTap={{ scale: 0.97 }}
-                onClick={() => navigate(`/playlist/${pl.id}`)}
-                className="text-left group cursor-pointer"
+                onClick={() => {
+                  if (longPressTriggeredRef.current) {
+                    longPressTriggeredRef.current = false;
+                    return;
+                  }
+                  navigate(`/playlist/${pl.id}`);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenuPlaylist(pl);
+                }}
+                onTouchStart={() => startLongPress(pl)}
+                onTouchEnd={cancelLongPress}
+                onTouchMove={cancelLongPress}
+                className="text-left group cursor-pointer select-none"
               >
                 <div
-                  className="aspect-square w-full rounded-2xl overflow-hidden border mb-2 flex items-center justify-center"
+                  className="relative aspect-square w-full rounded-2xl overflow-hidden border mb-2 flex items-center justify-center"
                   style={{
                     backgroundColor: pl.coverColor || "var(--surface)",
-                    borderColor: "var(--border)",
+                    borderColor: pl.pinned ? "var(--accent)" : "var(--border)",
                   }}
                 >
                   {coverImg ? (
@@ -189,12 +253,21 @@ export const LibraryPage: React.FC = () => {
                   ) : (
                     <ListMusic size={36} strokeWidth={1.6} style={{ color: "#F8F6F2", opacity: 0.85 }} />
                   )}
+                  {pl.pinned && (
+                    <span
+                      className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center"
+                      style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                    >
+                      <Pin size={12} fill="currentColor" />
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm font-semibold truncate" style={{ color: "var(--text-primary)" }}>
                   {pl.name}
                 </p>
                 <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
-                  Playlist · {pl.tracks.length} {isId ? "lagu" : "tracks"}
+                  {pl.pinned ? (isId ? "Disematkan · " : "Pinned · ") : "Playlist · "}
+                  {pl.tracks.length} {isId ? "lagu" : "tracks"}
                 </p>
               </motion.button>
             );
@@ -269,6 +342,59 @@ export const LibraryPage: React.FC = () => {
       </section>
 
       {/* Create Playlist Modal */}
+      {/* Context / Long-press Playlist Actions */}
+      <ModalSheet
+        open={Boolean(menuPlaylist)}
+        onClose={() => setMenuPlaylist(null)}
+        title={menuPlaylist?.name || "Playlist"}
+      >
+        {menuPlaylist && (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                togglePinPlaylist(menuPlaylist.id);
+                setMenuPlaylist(null);
+              }}
+              className="w-full min-h-[46px] px-4 rounded-xl border flex items-center gap-3 text-sm font-medium cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+            >
+              <Pin size={17} />
+              <span>
+                {menuPlaylist.pinned
+                  ? isId
+                    ? "Lepas Sematan"
+                    : "Unpin Playlist"
+                  : isId
+                    ? "Pin ke Atas"
+                    : "Pin to Top"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSharePlaylist(menuPlaylist)}
+              className="w-full min-h-[46px] px-4 rounded-xl border flex items-center gap-3 text-sm font-medium cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "var(--text-primary)" }}
+            >
+              <Share2 size={17} />
+              <span>{isId ? "Bagikan Playlist" : "Share Playlist"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                deletePlaylist(menuPlaylist.id);
+                setMenuPlaylist(null);
+              }}
+              className="w-full min-h-[46px] px-4 rounded-xl border flex items-center gap-3 text-sm font-semibold cursor-pointer"
+              style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)", color: "#e5484d" }}
+            >
+              <Trash2 size={17} />
+              <span>{isId ? "Hapus Playlist" : "Delete Playlist"}</span>
+            </button>
+          </div>
+        )}
+      </ModalSheet>
+
       <ModalSheet
         open={createOpen}
         onClose={() => setCreateOpen(false)}
