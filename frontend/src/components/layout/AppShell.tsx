@@ -90,7 +90,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           showDesktopSidebar ? (sidebarCollapsed ? "lg:pl-[100px]" : "lg:pl-[282px]") : ""
         }`}
       >
-        <main className={`flex-1 min-w-0 ${showMobileChrome ? "pb-mobile-nav" : ""}`}>{children}</main>
+        <main
+          className={`flex-1 min-w-0 ${showMobileChrome ? "pb-mobile-nav" : ""}`}
+          style={showMobileChrome ? { paddingTop: "env(safe-area-inset-top, 0px)" } : undefined}
+        >
+          {children}
+        </main>
       </div>
 
       {/* Desktop persistent floating player bar */}

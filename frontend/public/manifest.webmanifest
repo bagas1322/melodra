@@ -4,6 +4,8 @@
   "description": "Streaming musik minimalis bebas iklan.",
   "start_url": "/home",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
   "background_color": "#111110",
   "theme_color": "#111110",
   "icons": [
