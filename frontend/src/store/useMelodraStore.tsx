@@ -231,10 +231,11 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       try {
         const preferMp4 = !audioEngine.canPlayWebmOpus();
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
         const resolved = await resolveAudioSource(track, settings.streamQuality, { preferMp4 });
         if (playRequestIdRef.current !== reqId) return;
 
-        // 1. Jalur utama frontend-only: direct audio stream dari Piped / Invidious / Offline cache.
+        // 1. Jalur utama: direct HTML5 <audio> dari Piped / Invidious / Offline cache (mendukung background play).
         if (resolved?.mode === "stream" && resolved.streamUrl) {
           try {
             youtubeIframeEngine.stop();
@@ -244,49 +245,43 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
             markPlaying(resolved.duration);
             return;
           } catch (streamErr) {
-            console.warn("[Melodra direct stream failed, switching to YouTube IFrame]", streamErr);
-            if (resolved.videoId) {
+            console.warn("[Melodra direct stream failed]", streamErr);
+            if (!isMobile && resolved.videoId) {
               await startIframeFallback(resolved.videoId, resolved.duration);
               return;
             }
           }
         }
 
-        // 2. Fallback resmi: YouTube IFrame Player tersembunyi (full track, tanpa suara ganda).
-        if (resolved?.mode === "iframe" && resolved.videoId) {
-          await startIframeFallback(resolved.videoId, resolved.duration);
-          return;
+        // 2. Di mobile, prioritaskan direct <audio> dari backend API agar musik tetap jalan di background/layar mati.
+        if (isMobile || !resolved?.videoId) {
+          try {
+            const { streamUrl, meta } = await fetchAudioStream(
+              track,
+              preferMp4 ? "m4a" : settings.streamQuality,
+              false
+            );
+            if (playRequestIdRef.current !== reqId) return;
+            if (!meta.isPreview) {
+              youtubeIframeEngine.stop();
+              activePlaybackSourceRef.current = "audio";
+              await audioEngine.load(streamUrl, true, settings.crossfadeSeconds);
+              if (playRequestIdRef.current !== reqId) return;
+              markPlaying(meta.duration);
+              return;
+            }
+            if (meta.id && meta.id.length === 11) {
+              await startIframeFallback(meta.id, meta.duration);
+              return;
+            }
+          } catch {
+            // Lanjut ke fallback YouTube IFrame di bawah.
+          }
         }
 
-        // 3. Fallback bonus opsional ke API backend jika semua instance publik Piped/Invidious sedang down.
-        const { streamUrl, meta } = await fetchAudioStream(
-          track,
-          preferMp4 ? "m4a" : settings.streamQuality,
-          false
-        );
-        if (playRequestIdRef.current !== reqId) return;
-        try {
-          if (!meta.isPreview) {
-            youtubeIframeEngine.stop();
-            activePlaybackSourceRef.current = "audio";
-            await audioEngine.load(streamUrl, true, settings.crossfadeSeconds);
-            if (playRequestIdRef.current !== reqId) return;
-            markPlaying(meta.duration);
-            return;
-          }
-          if (meta.id && !meta.isPreview) {
-            await startIframeFallback(meta.id, meta.duration);
-            return;
-          }
-        } catch {
-          if (meta.id && meta.id.length === 11) {
-            await startIframeFallback(meta.id, meta.duration);
-            return;
-          }
-        }
-        // Jika backend hanya mengembalikan preview namun memiliki videoId 11 karakter, pakai IFrame full track.
-        if (meta.id && meta.id.length === 11) {
-          await startIframeFallback(meta.id, meta.duration);
+        // 3. Fallback terakhir: YouTube IFrame Player tersembunyi (full track).
+        if (resolved?.videoId) {
+          await startIframeFallback(resolved.videoId, resolved.duration);
           return;
         }
         throw new Error("Semua sumber pemutaran full track sedang tidak tersedia.");
@@ -530,16 +525,19 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setCurrentTime(el.currentTime);
       if (Number.isFinite(el.duration) && el.duration > 0) {
         setDuration(el.duration);
+        audioEngine.setMediaPositionState(el.duration, el.currentTime);
       }
     };
     const onPlay = () => {
       if (activePlaybackSourceRef.current !== "audio") return;
       youtubeIframeEngine.stop();
       setIsPlaying(true);
+      audioEngine.setMediaPlaybackState("playing");
     };
     const onPause = () => {
       if (activePlaybackSourceRef.current !== "audio") return;
       setIsPlaying(false);
+      audioEngine.setMediaPlaybackState("paused");
     };
     const onEnded = () => {
       if (activePlaybackSourceRef.current !== "audio") return;

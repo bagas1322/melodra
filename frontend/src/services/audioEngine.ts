@@ -132,6 +132,31 @@ class AudioEngine {
       });
     }
   }
+
+  setMediaPlaybackState(state: "playing" | "paused" | "none"): void {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      navigator.mediaSession.playbackState = state;
+    } catch {
+      // Ignore unsupported browsers.
+    }
+  }
+
+  setMediaPositionState(duration: number, position: number): void {
+    if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") {
+      return;
+    }
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: 1,
+        position: Math.max(0, Math.min(duration, position)),
+      });
+    } catch {
+      // Ignore invalid position state.
+    }
+  }
 }
 
 export const audioEngine = new AudioEngine();
