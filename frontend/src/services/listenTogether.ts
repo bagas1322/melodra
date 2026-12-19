@@ -56,6 +56,7 @@ export type RoomEvent =
   | {
       type: "changeTrack";
       track: Track;
+      queueIndex?: number;
       position: number;
       senderId: string;
       at: number;

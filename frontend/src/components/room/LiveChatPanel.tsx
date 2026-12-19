@@ -19,7 +19,7 @@ function formatTime(ts: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-export const LiveChatPanel: React.FC<LiveChatPanelProps> = ({
+const LiveChatPanelInner: React.FC<LiveChatPanelProps> = ({
   messages,
   myId,
   participantCount,
@@ -347,3 +347,5 @@ export const LiveChatPanel: React.FC<LiveChatPanelProps> = ({
     </div>
   );
 };
+
+export const LiveChatPanel = React.memo(LiveChatPanelInner);

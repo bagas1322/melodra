@@ -14,7 +14,7 @@ interface BlendPreviewCardProps {
 /**
  * Menampilkan tepat 1 kartu Grid Playlist Blend (cover 2x2) di bawah antrean kolaborasi.
  */
-export const BlendPreviewCard: React.FC<BlendPreviewCardProps> = ({
+const BlendPreviewCardInner: React.FC<BlendPreviewCardProps> = ({
   playlist,
   participantCount,
   isId,
@@ -83,3 +83,5 @@ export const BlendPreviewCard: React.FC<BlendPreviewCardProps> = ({
     </motion.div>
   );
 };
+
+export const BlendPreviewCard = React.memo(BlendPreviewCardInner);

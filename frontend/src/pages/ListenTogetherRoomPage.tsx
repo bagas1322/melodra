@@ -17,6 +17,7 @@ import { FORMAT_DURATION } from "../data/constants";
 import { useChatNotifications } from "../hooks/useChatNotifications";
 import { searchTracks } from "../services/api";
 import { audioEngine } from "../services/audioEngine";
+import { prefetchAudioSource } from "../services/audioResolver";
 import {
   connectToRoom,
   RoomChatMessage,
@@ -137,6 +138,16 @@ export const ListenTogetherRoomPage: React.FC = () => {
   roomQueueRef.current = roomQueue;
   participantsRef.current = participants;
 
+  // Background-preload the next track in the Collaborative Queue for seamless transitions
+  useEffect(() => {
+    if (!currentTrack || roomQueue.length === 0) return;
+    const idx = roomQueue.findIndex((q) => q.track.id === currentTrack.id);
+    const nextItem = idx === -1 ? roomQueue[0] : roomQueue[(idx + 1) % roomQueue.length];
+    if (nextItem?.track && nextItem.track.id !== currentTrack.id) {
+      prefetchAudioSource(nextItem.track, settings.streamQuality);
+    }
+  }, [currentTrack?.id, roomQueue, settings.streamQuality]);
+
   // Reset playbackRate gently on unmount so normal listening stays at 1.0x
   useEffect(() => {
     return () => {
@@ -249,6 +260,17 @@ export const ListenTogetherRoomPage: React.FC = () => {
     const launch = () => {
       scheduledStartRef.current = null;
       if (currentTrackRef.current?.id !== trackId && position === 0) return;
+      // Anti-reset 00:00 guard: if this same track is already playing past 2s, keep flowing smoothly
+      if (
+        position === 0 &&
+        currentTrackRef.current?.id === trackId &&
+        isPlayingRef.current &&
+        currentTimeRef.current > 2
+      ) {
+        setSyncStatus(null);
+        setPendingSync(null);
+        return;
+      }
       suppressSyncRef.current = true;
       const elapsed = Math.max(0, (Date.now() - startAt) / 1000);
       const targetPos = position + (delay === 0 ? elapsed : 0);
@@ -380,23 +402,23 @@ export const ListenTogetherRoomPage: React.FC = () => {
       return;
     }
 
-    // Anti-Stutter Drift Correction:
-    // - Deadzone <= 1.5s: leave playback completely smooth
-    // - Soft sync 1.5s..3.5s: nudge playbackRate gently (0.97 / 1.03)
-    // - Hard seek > 3.5s ONLY with >= 7s cooldown
+    // Relaxed Anti-Stutter Drift Correction:
+    // - Deadzone <= 3.0s: leave audio completely smooth & untouched
+    // - Soft sync 3.0s..6.0s: nudge playbackRate gently (0.96 / 1.04)
+    // - Hard seek > 6.0s ONLY with >= 7s cooldown
     const signedDrift = currentTimeRef.current - targetPos;
     const absDrift = Math.abs(signedDrift);
     try {
-      if (shouldPlay && absDrift > 1.5 && absDrift <= 3.5) {
-        audioEngine.element.playbackRate = signedDrift > 0 ? 0.97 : 1.03;
-      } else if (absDrift <= 1.2) {
+      if (shouldPlay && absDrift > 3.0 && absDrift <= 6.0) {
+        audioEngine.element.playbackRate = signedDrift > 0 ? 0.96 : 1.04;
+      } else if (absDrift <= 2.4) {
         audioEngine.element.playbackRate = 1.0;
       }
     } catch {
       // ignore playbackRate errors on unsupported streams
     }
 
-    if (absDrift > 3.5 && now - lastHardSeekAtRef.current > 7000) {
+    if (absDrift > 6.0 && now - lastHardSeekAtRef.current > 7000) {
       lastHardSeekAtRef.current = now;
       suppressSyncRef.current = true;
       seek(targetPos);
@@ -661,9 +683,11 @@ export const ListenTogetherRoomPage: React.FC = () => {
     // 2s track transition lock prevents multi-skip echo loops
     if (now - lastTrackChangeAtRef.current < 1800) return;
     const nextSeq = syncSeqRef.current + 1;
+    const queueIndex = roomQueueRef.current.findIndex((q) => q.track.id === tr.id);
     connRef.current?.send({
       type: "changeTrack",
       track: tr,
+      queueIndex: queueIndex >= 0 ? queueIndex : undefined,
       position: 0,
       senderId: myId,
       at: now,
@@ -1184,10 +1208,11 @@ export const ListenTogetherRoomPage: React.FC = () => {
         <div className="lg:col-span-5">{renderChatPanel()}</div>
       </div>
 
+      {/* Mobile tabs stay mounted via CSS visibility for zero-lag switching & zero audio stutter */}
       <div className="lg:hidden space-y-4">
-        {mobileTab === "player" && renderPlayerCard()}
-        {mobileTab === "queue" && renderQueueSection()}
-        {mobileTab === "chat" && renderChatPanel()}
+        <div className={mobileTab === "player" ? "block" : "hidden"}>{renderPlayerCard()}</div>
+        <div className={mobileTab === "queue" ? "block" : "hidden"}>{renderQueueSection()}</div>
+        <div className={mobileTab === "chat" ? "block" : "hidden"}>{renderChatPanel()}</div>
       </div>
 
       {/* Quick Search Modal to Add or Replace Tracks in Room */}

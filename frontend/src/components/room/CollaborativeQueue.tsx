@@ -28,7 +28,7 @@ interface CollaborativeQueueProps {
   onRemove: (index: number) => void;
 }
 
-export const CollaborativeQueue: React.FC<CollaborativeQueueProps> = ({
+const CollaborativeQueueInner: React.FC<CollaborativeQueueProps> = ({
   items,
   isId,
   onPlayItem,
@@ -216,3 +216,5 @@ export const CollaborativeQueue: React.FC<CollaborativeQueueProps> = ({
     </div>
   );
 };
+
+export const CollaborativeQueue = React.memo(CollaborativeQueueInner);
