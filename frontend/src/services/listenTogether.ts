@@ -49,6 +49,38 @@ export interface RoomRecentMeta {
   createdAt: number;
 }
 
+export interface RoomPlaybackSnapshot {
+  track: Track;
+  isPlaying: boolean;
+  startedAt: number | null;
+  positionAtStart: number;
+  syncSeq: number;
+  hostPresent: boolean;
+  pausedReason: "host_left" | null;
+  updatedAt: number;
+}
+
+const SNAPSHOT_PREFIX = "melodra_room_snapshot_";
+
+export function saveRoomSnapshot(roomId: string, snapshot: RoomPlaybackSnapshot): void {
+  try {
+    localStorage.setItem(SNAPSHOT_PREFIX + roomId.toUpperCase(), JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function loadRoomSnapshot(roomId: string): RoomPlaybackSnapshot | null {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_PREFIX + roomId.toUpperCase());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RoomPlaybackSnapshot;
+    return parsed?.track?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export type RoomEvent =
   | { type: "play"; position: number; senderId: string; at: number; startAt?: number; syncSeq?: number }
   | { type: "pause"; position: number; senderId: string; at: number; syncSeq?: number }
@@ -72,6 +104,21 @@ export type RoomEvent =
       position: number;
       senderId: string;
     }
+  | {
+      type: "hostLeft";
+      positionAtStart: number;
+      syncSeq: number;
+      senderId: string;
+      pausedReason: "host_left";
+    }
+  | {
+      type: "hostRejoined";
+      track: Track;
+      positionAtStart: number;
+      startedAt: number;
+      syncSeq: number;
+      senderId: string;
+    }
   | { type: "addQueueItem"; item: RoomQueueItem; senderId: string }
   | { type: "updateQueue"; queue: RoomQueueItem[]; senderId: string; updatedAt?: number }
   | { type: "syncStateRequest"; senderId: string }
@@ -82,6 +129,10 @@ export type RoomEvent =
       currentTrack: Track | null;
       isPlaying: boolean;
       currentTime: number;
+      startedAt?: number | null;
+      positionAtStart?: number;
+      hostPresent?: boolean;
+      pausedReason?: "host_left" | null;
       updatedAt: number;
       queue: RoomQueueItem[];
       queueUpdatedAt?: number;
@@ -93,6 +144,10 @@ export type RoomEvent =
       currentTrack: Track | null;
       isPlaying: boolean;
       currentTime: number;
+      startedAt?: number | null;
+      positionAtStart?: number;
+      hostPresent?: boolean;
+      pausedReason?: "host_left" | null;
       updatedAt: number;
       queueCount?: number;
       syncSeq?: number;

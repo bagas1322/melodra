@@ -20,12 +20,14 @@ import { audioEngine } from "../services/audioEngine";
 import { prefetchAudioSource, resolveAudioSource } from "../services/audioResolver";
 import {
   connectToRoom,
+  loadRoomSnapshot,
   RoomChatMessage,
   RoomConnection,
   RoomParticipant,
   RoomQueueItem,
   RoomReaction,
   saveRecentRoom,
+  saveRoomSnapshot,
 } from "../services/listenTogether";
 import { useMelodra } from "../store/useMelodraStore";
 import { Track } from "../types/music";
@@ -108,8 +110,10 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const [searchResults, setSearchResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
 
-  // Start-Together Ready Handshake status shown subtly inside player card
+  // Start-Together Ready Handshake status & Host leave/resume banners
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [hostPausedBanner, setHostPausedBanner] = useState<number | null>(null);
+  const [resumePrompt, setResumePrompt] = useState<{ track: Track; position: number } | null>(null);
 
   // Live refs so realtime callbacks never capture stale playback state
   const isPlayingRef = useRef(isPlaying);
@@ -119,6 +123,12 @@ export const ListenTogetherRoomPage: React.FC = () => {
   const participantsRef = useRef<RoomParticipant[]>(participants);
   const queueUpdatedAtRef = useRef<number>(0);
   const syncSeqRef = useRef<number>(0);
+  const startedAtRef = useRef<number | null>(null);
+  const positionAtStartRef = useRef<number>(0);
+  const lastHandledTrackIdRef = useRef<string>("");
+  const hostPresentRef = useRef<boolean>(true);
+  const pausedReasonRef = useRef<"host_left" | null>(null);
+  const hasBroadcastHostLeaveRef = useRef<boolean>(false);
   const lastSyncUpdatedAtRef = useRef<number>(0);
   const lastHardSeekAtRef = useRef<number>(0);
   const lastTrackChangeAtRef = useRef<number>(0);
@@ -273,9 +283,68 @@ export const ListenTogetherRoomPage: React.FC = () => {
     }
   };
 
+  const computeSavedPosition = (): number => {
+    if (isPlayingRef.current && startedAtRef.current) {
+      return Math.max(0, positionAtStartRef.current + (Date.now() - startedAtRef.current) / 1000);
+    }
+    return Math.max(0, currentTimeRef.current || positionAtStartRef.current || 0);
+  };
+
+  const persistSnapshot = (override?: Partial<{ isPlaying: boolean; positionAtStart: number; startedAt: number | null; hostPresent: boolean; pausedReason: "host_left" | null }>) => {
+    const tr = currentTrackRef.current;
+    if (!tr) return;
+    saveRoomSnapshot(code, {
+      track: tr,
+      isPlaying: override?.isPlaying ?? isPlayingRef.current,
+      startedAt: override?.startedAt !== undefined ? override.startedAt : startedAtRef.current,
+      positionAtStart: override?.positionAtStart ?? positionAtStartRef.current,
+      syncSeq: syncSeqRef.current,
+      hostPresent: override?.hostPresent ?? hostPresentRef.current,
+      pausedReason: override?.pausedReason !== undefined ? override.pausedReason : pausedReasonRef.current,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const emitHostLeavePause = () => {
+    if (!isHost || hasBroadcastHostLeaveRef.current) return;
+    const tr = currentTrackRef.current;
+    if (!tr) return;
+    hasBroadcastHostLeaveRef.current = true;
+    const savedPos = computeSavedPosition();
+    syncSeqRef.current += 1;
+    startedAtRef.current = null;
+    positionAtStartRef.current = savedPos;
+    hostPresentRef.current = false;
+    pausedReasonRef.current = "host_left";
+    saveRoomSnapshot(code, {
+      track: tr,
+      isPlaying: false,
+      startedAt: null,
+      positionAtStart: savedPos,
+      syncSeq: syncSeqRef.current,
+      hostPresent: false,
+      pausedReason: "host_left",
+      updatedAt: Date.now(),
+    });
+    connRef.current?.send({
+      type: "hostLeft",
+      positionAtStart: savedPos,
+      syncSeq: syncSeqRef.current,
+      senderId: myId,
+      pausedReason: "host_left",
+    });
+  };
+
   const scheduleExactStart = (trackId: string, seq: number, position: number, startAt: number) => {
+    // Strict monotonic syncSeq guard prevents stale or echo events from resetting playback
     if (seq < syncSeqRef.current) return;
     syncSeqRef.current = seq;
+    startedAtRef.current = startAt;
+    positionAtStartRef.current = position;
+    hostPresentRef.current = true;
+    pausedReasonRef.current = null;
+    setHostPausedBanner(null);
+
     if (scheduledStartRef.current) {
       window.clearTimeout(scheduledStartRef.current);
       scheduledStartRef.current = null;
@@ -284,9 +353,10 @@ export const ListenTogetherRoomPage: React.FC = () => {
     const launch = () => {
       scheduledStartRef.current = null;
       if (currentTrackRef.current?.id !== trackId && position === 0) return;
-      // Anti-reset 00:00 guard: if this same track is already playing past 2s, keep flowing smoothly
+      // Same-track anti-reset guard: never pull Device A back to 00:00 if already playing past 2s
       if (
         position === 0 &&
+        lastHandledTrackIdRef.current === trackId &&
         currentTrackRef.current?.id === trackId &&
         isPlayingRef.current &&
         currentTimeRef.current > 2
@@ -295,6 +365,7 @@ export const ListenTogetherRoomPage: React.FC = () => {
         setPendingSync(null);
         return;
       }
+      lastHandledTrackIdRef.current = trackId;
       suppressSyncRef.current = true;
       const elapsed = Math.max(0, (Date.now() - startAt) / 1000);
       const targetPos = position + (delay === 0 ? elapsed : 0);
@@ -307,8 +378,10 @@ export const ListenTogetherRoomPage: React.FC = () => {
       if (!isPlayingRef.current) {
         togglePlay();
       }
+      persistSnapshot({ isPlaying: true, positionAtStart: position, startedAt: startAt, hostPresent: true, pausedReason: null });
       setSyncStatus(null);
       setPendingSync(null);
+      setResumePrompt(null);
       window.setTimeout(() => {
         suppressSyncRef.current = false;
       }, 300);
@@ -426,23 +499,18 @@ export const ListenTogetherRoomPage: React.FC = () => {
       return;
     }
 
-    // Relaxed Anti-Stutter Drift Correction:
-    // - Deadzone <= 3.0s: leave audio completely smooth & untouched
-    // - Soft sync 3.0s..6.0s: nudge playbackRate gently (0.96 / 1.04)
-    // - Hard seek > 6.0s ONLY with >= 7s cooldown
+    // Tolerant Drift Correction:
+    // - Deadzone < 4.0s: leave audio completely smooth & untouched
+    // - Hard seek >= 4.0s ONLY with >= 6s cooldown
     const signedDrift = currentTimeRef.current - targetPos;
     const absDrift = Math.abs(signedDrift);
     try {
-      if (shouldPlay && absDrift > 3.0 && absDrift <= 6.0) {
-        audioEngine.element.playbackRate = signedDrift > 0 ? 0.96 : 1.04;
-      } else if (absDrift <= 2.4) {
-        audioEngine.element.playbackRate = 1.0;
-      }
+      audioEngine.element.playbackRate = 1.0;
     } catch {
       // ignore playbackRate errors on unsupported streams
     }
 
-    if (absDrift > 6.0 && now - lastHardSeekAtRef.current > 7000) {
+    if (absDrift >= 4.0 && now - lastHardSeekAtRef.current > 6000) {
       lastHardSeekAtRef.current = now;
       suppressSyncRef.current = true;
       seek(targetPos);
@@ -465,6 +533,53 @@ export const ListenTogetherRoomPage: React.FC = () => {
       code,
       me,
       (ev) => {
+        if (ev.type === "hostLeft") {
+          if (ev.syncSeq <= syncSeqRef.current) return;
+          syncSeqRef.current = ev.syncSeq;
+          startedAtRef.current = null;
+          positionAtStartRef.current = ev.positionAtStart;
+          hostPresentRef.current = false;
+          pausedReasonRef.current = "host_left";
+          suppressSyncRef.current = true;
+          seek(ev.positionAtStart);
+          if (isPlayingRef.current) togglePlay();
+          setHostPausedBanner(ev.positionAtStart);
+          setSyncStatus(null);
+          persistSnapshot({
+            isPlaying: false,
+            startedAt: null,
+            positionAtStart: ev.positionAtStart,
+            hostPresent: false,
+            pausedReason: "host_left",
+          });
+          window.setTimeout(() => {
+            suppressSyncRef.current = false;
+          }, 300);
+          return;
+        }
+
+        if (ev.type === "hostRejoined") {
+          if (ev.syncSeq <= syncSeqRef.current) return;
+          syncSeqRef.current = ev.syncSeq;
+          setHostPausedBanner(null);
+          setResumePrompt(null);
+          hostPresentRef.current = true;
+          pausedReasonRef.current = null;
+          if (currentTrackRef.current?.id !== ev.track.id) {
+            void playTrack(ev.track, [ev.track, ...roomQueueRef.current.map((q) => q.track)])
+              .then(async () => {
+                await waitForAudioReady(3000);
+                scheduleExactStart(ev.track.id, ev.syncSeq, ev.positionAtStart, ev.startedAt);
+              })
+              .catch(() => {
+                setPendingSync({ track: ev.track, position: ev.positionAtStart, isPlaying: true });
+              });
+          } else {
+            scheduleExactStart(ev.track.id, ev.syncSeq, ev.positionAtStart, ev.startedAt);
+          }
+          return;
+        }
+
         if (ev.type === "participantReady") {
           if (ev.syncSeq === readySetRef.current.seq && ev.trackId === readySetRef.current.trackId) {
             readySetRef.current.readyIds.add(ev.senderId);
@@ -605,7 +720,41 @@ export const ListenTogetherRoomPage: React.FC = () => {
       }
     }, 3000);
 
+    // Auto-resume when Host rejoins a room paused at saved position (never resets to 00:00)
+    const snap = loadRoomSnapshot(code);
+    if (isHost && snap && snap.track && snap.positionAtStart > 0 && snap.pausedReason === "host_left") {
+      syncSeqRef.current = Math.max(syncSeqRef.current, snap.syncSeq);
+      positionAtStartRef.current = snap.positionAtStart;
+      lastHandledTrackIdRef.current = snap.track.id;
+      setResumePrompt({ track: snap.track, position: snap.positionAtStart });
+      void playTrack(snap.track, [snap.track, ...roomQueueRef.current.map((q) => q.track)])
+        .then(async () => {
+          seek(snap.positionAtStart);
+          await waitForAudioReady(3000);
+          const nextSeq = syncSeqRef.current + 1;
+          const startAt = Date.now() + 400;
+          syncSeqRef.current = nextSeq;
+          conn.send({
+            type: "hostRejoined",
+            track: snap.track,
+            positionAtStart: snap.positionAtStart,
+            startedAt: startAt,
+            syncSeq: nextSeq,
+            senderId: myId,
+          });
+          scheduleExactStart(snap.track.id, nextSeq, snap.positionAtStart, startAt);
+        })
+        .catch(() => {
+          // Keep one-tap "Lanjutkan dari MM:SS" prompt visible
+        });
+    }
+
+    const onBeforeUnload = () => emitHostLeavePause();
+    window.addEventListener("beforeunload", onBeforeUnload);
+
     return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      emitHostLeavePause();
       window.clearTimeout(r1);
       window.clearTimeout(r2);
       window.clearInterval(hb);
@@ -886,6 +1035,62 @@ export const ListenTogetherRoomPage: React.FC = () => {
 
   const renderPlayerCard = () => (
     <div className="space-y-3">
+      {/* Host Left Auto-Pause Banner (shown to Guests) */}
+      <AnimatePresence>
+        {hostPausedBanner !== null && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className="w-full px-4 py-2.5 rounded-2xl border text-center text-xs font-semibold"
+            style={{
+              backgroundColor: "var(--surface)",
+              borderColor: "var(--accent)",
+              color: "var(--text-primary)",
+            }}
+          >
+            {isId
+              ? `Host keluar dari ruang — musik dijeda di ${FORMAT_DURATION(hostPausedBanner)}`
+              : `Host left the room — playback paused at ${FORMAT_DURATION(hostPausedBanner)}`}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* One-tap Resume button for Host if autoplay blocked after rejoining */}
+      <AnimatePresence>
+        {resumePrompt && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            onClick={() => {
+              const nextSeq = syncSeqRef.current + 1;
+              const startAt = Date.now() + 400;
+              connRef.current?.send({
+                type: "hostRejoined",
+                track: resumePrompt.track,
+                positionAtStart: resumePrompt.position,
+                startedAt: startAt,
+                syncSeq: nextSeq,
+                senderId: myId,
+              });
+              scheduleExactStart(resumePrompt.track.id, nextSeq, resumePrompt.position, startAt);
+              setResumePrompt(null);
+            }}
+            className="w-full px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-xs sm:text-sm font-bold cursor-pointer shadow-lg"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+          >
+            <Play size={15} fill="currentColor" />
+            <span>
+              {isId
+                ? `Lanjutkan dari ${FORMAT_DURATION(resumePrompt.position)}`
+                : `Resume from ${FORMAT_DURATION(resumePrompt.position)}`}
+            </span>
+          </motion.button>
+        )}
+      </AnimatePresence>
+
       {/* One-tap autoplay unlock banner for Guests */}
       <AnimatePresence>
         {pendingSync && (
@@ -1149,7 +1354,10 @@ export const ListenTogetherRoomPage: React.FC = () => {
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
-            onClick={() => navigate("/listen-together")}
+            onClick={() => {
+              emitHostLeavePause();
+              navigate("/listen-together");
+            }}
             aria-label="Kembali"
             className="w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
             style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--text-primary)" }}
