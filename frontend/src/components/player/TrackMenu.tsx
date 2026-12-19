@@ -23,13 +23,14 @@ interface TrackMenuProps {
   open: boolean;
   onClose: () => void;
   track: Track;
+  anchorEl?: HTMLElement | null;
 }
 
 /**
- * Compact Apple Music–style Floating Context Menu Popover (w-[260px], rounded-[22px])
- * rendered via createPortal so it floats cleanly above the ⋯ button without ever clipping.
+ * Compact Apple Music–style Floating Context Menu Popover (w-[262px], rounded-[22px])
+ * rendered via createPortal and anchored directly to the clicked ⋯ button.
  */
-export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) => {
+export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track, anchorEl }) => {
   const navigate = useNavigate();
   const {
     playlists,
@@ -44,6 +45,12 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
   } = useMelodra();
   const [subView, setSubView] = useState<"menu" | "playlist" | "sleep" | "credits">("menu");
   const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [popoverPos, setPopoverPos] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    transformOrigin: string;
+  } | null>(null);
   const isId = settings.language === "id";
   const isLight =
     settings.theme === "warm-paper" ||
@@ -53,6 +60,46 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
 
   useEffect(() => {
     if (!open) return;
+    const computePosition = () => {
+      if (!anchorEl) {
+        setPopoverPos(null);
+        return;
+      }
+      const rect = anchorEl.getBoundingClientRect();
+      const menuW = 262;
+      const pad = 12;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const spaceAbove = rect.top;
+      const spaceBelow = vh - rect.bottom;
+      const openAbove = spaceAbove >= 280 || spaceAbove > spaceBelow;
+
+      // Prefer aligning right edge with trigger; if it overflows left, align left edge
+      let left = rect.right - menuW;
+      if (left < pad) left = rect.left;
+      left = Math.max(pad, Math.min(left, vw - menuW - pad));
+
+      const alignRight = Math.abs(left + menuW - rect.right) < Math.abs(left - rect.left);
+      const originX = alignRight ? "right" : "left";
+
+      if (openAbove) {
+        setPopoverPos({
+          bottom: Math.max(pad, vh - rect.top + 8),
+          left,
+          transformOrigin: `bottom ${originX}`,
+        });
+      } else {
+        setPopoverPos({
+          top: Math.max(pad, rect.bottom + 8),
+          left,
+          transformOrigin: `top ${originX}`,
+        });
+      }
+    };
+
+    computePosition();
+    window.addEventListener("resize", computePosition);
+    window.addEventListener("scroll", computePosition, true);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSubView("menu");
@@ -60,8 +107,12 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("resize", computePosition);
+      window.removeEventListener("scroll", computePosition, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, anchorEl, onClose]);
 
   const closeAll = () => {
     setSubView("menu");
@@ -131,18 +182,27 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ open, onClose, track }) =>
             style={{ backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)" }}
           />
 
-          {/* Compact floating context popover anchored cleanly near bottom-right / ⋯ trigger */}
+          {/* Compact floating context popover anchored directly to the clicked ⋯ trigger */}
           <motion.div
             key="trackmenu-popover"
-            initial={{ opacity: 0, scale: 0.72, y: 8 }}
+            initial={{ opacity: 0, scale: 0.8, y: popoverPos?.top !== undefined ? -6 : 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.78, y: 6 }}
+            exit={{ opacity: 0, scale: 0.86, y: popoverPos?.top !== undefined ? -4 : 4 }}
             transition={{ type: "spring", stiffness: 420, damping: 28 }}
             role="menu"
             aria-label={isId ? "Menu lagu" : "Track options"}
-            className="fixed right-4 bottom-28 sm:right-8 sm:bottom-24 z-[100] w-[262px] max-h-[70dvh] overflow-y-auto no-scrollbar rounded-[22px] p-1.5"
+            className={`fixed z-[100] w-[262px] max-h-[70dvh] overflow-y-auto no-scrollbar rounded-[22px] p-1.5 ${
+              popoverPos ? "" : "left-1/2 -translate-x-1/2 bottom-24"
+            }`}
             style={{
-              transformOrigin: "bottom right",
+              ...(popoverPos
+                ? {
+                    top: popoverPos.top,
+                    bottom: popoverPos.bottom,
+                    left: popoverPos.left,
+                    transformOrigin: popoverPos.transformOrigin,
+                  }
+                : { transformOrigin: "bottom center" }),
               backgroundColor: surfaceBg,
               backdropFilter: "blur(32px) saturate(180%)",
               WebkitBackdropFilter: "blur(32px) saturate(180%)",

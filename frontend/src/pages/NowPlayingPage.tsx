@@ -63,6 +63,7 @@ export const NowPlayingPage: React.FC = () => {
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
   const lyricPressTimerRef = useRef<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoLoading, setVideoLoading] = useState(false);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -716,12 +717,20 @@ export const NowPlayingPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMenuOpen((o) => !o)}
+                    onClick={(e) => {
+                      setMenuAnchorEl(e.currentTarget);
+                      setMenuOpen((o) => !o);
+                    }}
                     className="w-11 h-11 rounded-full border border-white/25 bg-white/10 flex items-center justify-center cursor-pointer text-white"
                   >
                     <MoreIcon size={20} />
                   </button>
-                  <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
+                  <TrackMenu
+                    open={menuOpen}
+                    onClose={() => setMenuOpen(false)}
+                    track={currentTrack}
+                    anchorEl={menuAnchorEl}
+                  />
                 </div>
               </div>
 
@@ -767,12 +776,20 @@ export const NowPlayingPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setMenuOpen((o) => !o)}
+                      onClick={(e) => {
+                        setMenuAnchorEl(e.currentTarget);
+                        setMenuOpen((o) => !o);
+                      }}
                       className="w-9 h-9 rounded-full border border-white/25 flex items-center justify-center cursor-pointer text-white bg-white/10"
                     >
                       <MoreIcon size={17} />
                     </button>
-                    <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
+                    <TrackMenu
+                      open={menuOpen}
+                      onClose={() => setMenuOpen(false)}
+                      track={currentTrack}
+                      anchorEl={menuAnchorEl}
+                    />
                   </div>
                 </div>
                 {renderTransport("#FFFFFF", "rgba(255,255,255,0.72)")}
@@ -1345,7 +1362,10 @@ export const NowPlayingPage: React.FC = () => {
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.88 }}
-                      onClick={() => setMenuOpen((o) => !o)}
+                      onClick={(e) => {
+                        setMenuAnchorEl(e.currentTarget);
+                        setMenuOpen((o) => !o);
+                      }}
                       className="w-11 h-11 rounded-full border flex items-center justify-center cursor-pointer"
                       style={{
                         borderColor: isCoverModeMobile ? "rgba(255,255,255,0.2)" : "var(--border)",
@@ -1355,7 +1375,12 @@ export const NowPlayingPage: React.FC = () => {
                     >
                       <MoreIcon size={20} />
                     </motion.button>
-                    <TrackMenu open={menuOpen} onClose={() => setMenuOpen(false)} track={currentTrack} />
+                    <TrackMenu
+                      open={menuOpen}
+                      onClose={() => setMenuOpen(false)}
+                      track={currentTrack}
+                      anchorEl={menuAnchorEl}
+                    />
                   </div>
                 </div>
 

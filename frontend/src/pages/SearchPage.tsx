@@ -37,6 +37,7 @@ export const SearchPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuTrackId, setMenuTrackId] = useState<string | null>(null);
+  const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [limit, setLimit] = useState(30);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -384,7 +385,10 @@ export const SearchPage: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => setMenuTrackId(menuOpen ? null : track.id)}
+                      onClick={(e) => {
+                        setMenuAnchorEl(e.currentTarget);
+                        setMenuTrackId(menuOpen ? null : track.id);
+                      }}
                       aria-label="Opsi lagu"
                       className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
                       style={{ color: "var(--text-secondary)" }}
@@ -396,6 +400,7 @@ export const SearchPage: React.FC = () => {
                       open={menuOpen}
                       onClose={() => setMenuTrackId(null)}
                       track={track}
+                      anchorEl={menuAnchorEl}
                     />
                   </motion.div>
                 );
