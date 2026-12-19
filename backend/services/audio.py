@@ -179,7 +179,7 @@ def _extract_audio_sync(
         "nocheckcertificate": True,
     }
 
-    # Try multiple client profiles so cloud Linux containers without a JS runtime still return full audio.
+    # Fail fast & keep profile count minimal so buffering never stalls for 15s on repeated bot checks.
     profiles: list[dict[str, Any]] = []
     safe_fmt = "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best[ext=mp4][height<=360]/worst[ext=mp4]/best"
     if cookies_file:
@@ -189,14 +189,6 @@ def _extract_audio_sync(
                 **base_opts,
                 "cookiefile": cookies_file,
                 "extractor_args": {"youtube": {"player_client": ["mweb", "web_safari"]}},
-                "format": safe_fmt,
-            }
-        )
-        profiles.append(
-            {
-                **base_opts,
-                "cookiefile": cookies_file,
-                "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
                 "format": safe_fmt,
             }
         )
@@ -349,7 +341,6 @@ async def resolve_audio_stream(
     async def _run() -> dict[str, Any] | None:
         candidates = [
             f"{artist} {title} official audio".strip(),
-            f"{title} {artist} audio".strip(),
             f"{artist} {title}".strip(),
         ]
         for query in candidates:
@@ -371,7 +362,10 @@ async def resolve_audio_stream(
                         _by_id_cache.set(result["cacheKey"], result)
                     return result
             except RuntimeError as exc:
+                msg = str(exc).lower()
                 logger.warning("Audio fallback failed for query %r: %s", query, exc)
+                if "sign in to confirm" in msg or "not a bot" in msg:
+                    break
 
         # Last-resort fallback so playback still produces audio if yt-dlp is blocked/rate-limited.
         return await _fallback_preview(title, artist)
@@ -419,6 +413,13 @@ _last_ytdlp_error: str = ""
 def get_audio_diagnostics() -> dict[str, Any]:
     cookies_path = _get_cookies_file()
     cookies_size = os.path.getsize(cookies_path) if cookies_path and os.path.exists(cookies_path) else 0
+    has_login = False
+    if cookies_path and cookies_size > 0:
+        try:
+            with open(cookies_path, "r", encoding="utf-8", errors="ignore") as fh:
+                has_login = "LOGIN_INFO" in fh.read()
+        except Exception:
+            has_login = False
     return {
         "ytdlpVersion": getattr(yt_dlp.version, "__version__", "unknown"),
         "hasCookiesFileEnv": bool((os.getenv("YTDLP_COOKIES_FILE") or "").strip()),
@@ -426,6 +427,7 @@ def get_audio_diagnostics() -> dict[str, Any]:
         "hasCookiesRawEnv": bool((os.getenv("YTDLP_COOKIES") or "").strip()),
         "cookiesLoaded": bool(cookies_path and cookies_size > 0),
         "cookiesSizeBytes": cookies_size,
+        "cookieHasLoginInfo": has_login,
         "lastError": _last_ytdlp_error,
     }
 
