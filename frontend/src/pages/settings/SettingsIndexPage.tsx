@@ -136,6 +136,12 @@ export const SettingsIndexPage: React.FC = () => {
           Icon: Headphones,
         },
         {
+          path: "/settings/audio-lab",
+          title: "Audio Lab",
+          desc: isId ? "Reverb Stadium & Bass Boost" : "Stadium Reverb & Bass Boost",
+          Icon: Headphones,
+        },
+        {
           path: "/settings/sharing",
           title: isId ? "Berbagi & Kartu" : "Sharing & Cards",
           desc: isId ? "Tema default, rasio, watermark" : "Default theme, ratio, watermark",

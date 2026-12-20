@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Disc3, Play } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Disc3, Play, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { GENRES } from "../data/constants";
 import { DiscoverPlaylist, fetchCharts, fetchDiscover, fetchGenreTracks } from "../services/api";
@@ -14,6 +14,26 @@ import { CurtainReveal } from "../components/motion/CurtainReveal";
 import { TiltCard } from "../components/motion/TiltCard";
 import { PlayIcon } from "../components/common/Icons";
 
+const TRENDING_COUNTRIES: { code: string; label: string; flag: string }[] = [
+  { code: "id", label: "Indonesia", flag: "ID" },
+  { code: "global", label: "Global", flag: "GL" },
+  { code: "us", label: "Amerika Serikat (US)", flag: "US" },
+  { code: "jp", label: "Jepang", flag: "JP" },
+  { code: "kr", label: "Korea Selatan", flag: "KR" },
+  { code: "gb", label: "Inggris (UK)", flag: "UK" },
+  { code: "au", label: "Australia", flag: "AU" },
+  { code: "my", label: "Malaysia", flag: "MY" },
+  { code: "sg", label: "Singapura", flag: "SG" },
+  { code: "ph", label: "Filipina", flag: "PH" },
+  { code: "th", label: "Thailand", flag: "TH" },
+  { code: "de", label: "Jerman", flag: "DE" },
+  { code: "fr", label: "Prancis", flag: "FR" },
+  { code: "es", label: "Spanyol", flag: "ES" },
+  { code: "br", label: "Brasil", flag: "BR" },
+  { code: "in", label: "India", flag: "IN" },
+  { code: "nl", label: "Eropa", flag: "EU" },
+];
+
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { history, playTrack, settings } = useMelodra();
@@ -21,6 +41,9 @@ export const HomePage: React.FC = () => {
   const t = useT(settings.language);
 
   const [chartRegion, setChartRegion] = useState<"id" | "global">("id");
+  const [trendingCountry, setTrendingCountry] = useState<string>("id");
+  const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+  const [countrySearch, setCountrySearch] = useState("");
   const [charts, setCharts] = useState<Track[]>([]);
   const [chartsLoading, setChartsLoading] = useState(true);
   const [chartsError, setChartsError] = useState<string | null>(null);
@@ -67,6 +90,62 @@ export const HomePage: React.FC = () => {
       )
       .finally(() => setChartsLoading(false));
   };
+
+  const loadTrendingByCountry = async (code: string) => {
+    setTrendingCountry(code);
+    setChartsLoading(true);
+    setChartsError(null);
+    if (code === "id" || code === "global") {
+      setChartRegion(code);
+      loadCharts(code);
+      return;
+    }
+    try {
+      const resp = await fetch(`https://itunes.apple.com/${code}/rss/topsongs/limit=25/json`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const json = (await resp.json()) as {
+        feed?: {
+          entry?: Array<{
+            id?: { attributes?: { "im:id"?: string } };
+            "im:name"?: { label?: string };
+            "im:artist"?: { label?: string };
+            "im:collection"?: { "im:name"?: { label?: string } };
+            "im:image"?: Array<{ label?: string }>;
+          }>;
+        };
+      };
+      const entries = json.feed?.entry || [];
+      const mapped: Track[] = entries.map((e, i) => {
+        const imgs = e["im:image"] || [];
+        const rawCover = imgs[imgs.length - 1]?.label || "";
+        const hiCover = rawCover.replace(/\/\d+x\d+bb\./, "/600x600bb.");
+        return {
+          id: `it_${code}_${e.id?.attributes?.["im:id"] || i}`,
+          title: e["im:name"]?.label || "Track",
+          artist: e["im:artist"]?.label || "Artist",
+          album: e["im:collection"]?.["im:name"]?.label || "",
+          cover: hiCover || rawCover,
+          duration: 210,
+          genre: "",
+          source: "itunes",
+        };
+      });
+      if (mapped.length > 0) {
+        setCharts(mapped.slice(0, 12));
+        setChartsLoading(false);
+        return;
+      }
+      loadCharts("global");
+    } catch {
+      loadCharts("global");
+    }
+  };
+
+  const activeCountryObj =
+    TRENDING_COUNTRIES.find((c) => c.code === trendingCountry) || TRENDING_COUNTRIES[0];
+  const filteredCountries = TRENDING_COUNTRIES.filter((c) =>
+    `${c.label} ${c.flag}`.toLowerCase().includes(countrySearch.trim().toLowerCase())
+  );
 
   const loadGenre = (slug: string) => {
     setGenreLoading(true);
@@ -151,15 +230,89 @@ export const HomePage: React.FC = () => {
       {charts.length > 0 && (
         <section className="space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <CurtainReveal immediate>
-                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
-                  {isId ? "Trending Sekarang" : "Trending Now"}
-                </h2>
-              </CurtainReveal>
-              <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                {isId ? "Paling banyak diputar minggu ini" : "Most played tracks this week"}
-              </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div>
+                <CurtainReveal immediate>
+                  <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+                    {isId ? "Trending Sekarang" : "Trending Now"}
+                  </h2>
+                </CurtainReveal>
+                <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  {isId ? "Paling banyak diputar minggu ini" : "Most played tracks this week"}
+                </p>
+              </div>
+
+              {/* Multi-Country Trending Dropdown + Search */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setCountryDropdownOpen((o) => !o)}
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[34px] rounded-full border text-xs font-semibold cursor-pointer"
+                  style={{
+                    borderColor: "var(--border)",
+                    backgroundColor: "var(--surface)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <span className="text-[10px] font-mono opacity-65">{activeCountryObj.flag}</span>
+                  <span>{activeCountryObj.label}</span>
+                  <ChevronDown size={14} />
+                </button>
+
+                {countryDropdownOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setCountryDropdownOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      className="absolute left-0 mt-2 z-40 w-60 rounded-2xl border p-2 shadow-2xl space-y-2"
+                      style={{
+                        backgroundColor: "rgba(255,255,255,0.94)",
+                        borderColor: "var(--border)",
+                        backdropFilter: "blur(24px) saturate(180%)",
+                        WebkitBackdropFilter: "blur(24px) saturate(180%)",
+                      }}
+                    >
+                      <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-black/5">
+                        <Search size={13} className="text-neutral-500 shrink-0" />
+                        <input
+                          type="text"
+                          value={countrySearch}
+                          onChange={(e) => setCountrySearch(e.target.value)}
+                          placeholder={isId ? "Cari negara atau wilayah..." : "Search country..."}
+                          className="w-full bg-transparent text-xs outline-none text-[#17181A] placeholder:text-neutral-500"
+                        />
+                      </div>
+                      <div className="max-h-56 overflow-y-auto no-scrollbar space-y-0.5">
+                        {filteredCountries.map((c) => {
+                          const active = c.code === trendingCountry;
+                          return (
+                            <button
+                              key={c.code}
+                              type="button"
+                              onClick={() => {
+                                setCountryDropdownOpen(false);
+                                setCountrySearch("");
+                                void loadTrendingByCountry(c.code);
+                              }}
+                              className="w-full px-2.5 py-2 rounded-xl text-left text-xs font-medium flex items-center justify-between gap-2 cursor-pointer hover:bg-black/5"
+                              style={{
+                                backgroundColor: active ? "rgba(0,0,0,0.08)" : "transparent",
+                                color: "#17181A",
+                              }}
+                            >
+                              <span className="truncate">{c.label}</span>
+                              <span className="text-[10px] font-mono opacity-60">{c.flag}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
             <div className="hidden sm:flex items-center gap-1.5">
               <button

@@ -188,6 +188,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const root = document.documentElement;
     root.setAttribute("data-theme", settings.theme);
     root.setAttribute("data-material", settings.materialStyle || "solid");
+    root.setAttribute("data-style-concept", settings.styleConcept || "minimal");
     root.setAttribute("data-accent", settings.accent);
     root.setAttribute("data-font", settings.font);
     root.setAttribute("data-scale", settings.textScale);

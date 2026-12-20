@@ -29,6 +29,7 @@ import { AppearanceSettingsPage } from "./pages/settings/AppearanceSettingsPage"
 import { LanguageSettingsPage } from "./pages/settings/LanguageSettingsPage";
 import { TypographySettingsPage } from "./pages/settings/TypographySettingsPage";
 import { PlaybackSettingsPage } from "./pages/settings/PlaybackSettingsPage";
+import { AudioLabSettingsPage } from "./pages/settings/AudioLabSettingsPage";
 import { SharingSettingsPage } from "./pages/settings/SharingSettingsPage";
 import { DataSettingsPage } from "./pages/settings/DataSettingsPage";
 import { HistorySettingsPage } from "./pages/settings/HistorySettingsPage";
@@ -73,6 +74,7 @@ const AnimatedRoutes: React.FC = () => {
           <Route path="/settings/language" element={<LanguageSettingsPage />} />
           <Route path="/settings/typography" element={<TypographySettingsPage />} />
           <Route path="/settings/playback" element={<PlaybackSettingsPage />} />
+          <Route path="/settings/audio-lab" element={<AudioLabSettingsPage />} />
           <Route path="/settings/sharing" element={<SharingSettingsPage />} />
           <Route path="/settings/data" element={<DataSettingsPage />} />
           <Route path="/settings/history" element={<HistorySettingsPage />} />

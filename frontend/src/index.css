@@ -412,7 +412,6 @@ input[type="search"]::-webkit-search-decoration {
 /* High-Fidelity iOS Liquid Glass 27 Optical Material Tokens */
 .liquid-glass-pill,
 .liquid-glass-surface {
-  position: relative;
   background: linear-gradient(
     145deg,
     rgba(255, 255, 255, 0.52) 0%,
@@ -430,6 +429,12 @@ input[type="search"]::-webkit-search-decoration {
     0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
+.liquid-glass-pill:not(.fixed):not(.absolute):not(.sticky),
+.liquid-glass-surface:not(.fixed):not(.absolute):not(.sticky),
+.liquid-glass-pill-dark:not(.fixed):not(.absolute):not(.sticky) {
+  position: relative;
+}
+
 .liquid-glass-pill::before,
 .liquid-glass-surface::before {
   content: "";
@@ -444,7 +449,6 @@ input[type="search"]::-webkit-search-decoration {
 
 /* Smoked translucent variant for controls sitting over dark blurred album art */
 .liquid-glass-pill-dark {
-  position: relative;
   background: linear-gradient(
     145deg,
     rgba(255, 255, 255, 0.2) 0%,
@@ -655,12 +659,33 @@ input[type="range"].melodra-range::-moz-range-thumb {
 /* ============================================================================
    Style Concepts: Minimalis, Neo-Brutalism, Anime/Manga, Liquid Glass Cover
    ============================================================================ */
+/* Global True Style Concepts: Paper & Neo-Brutalism transform the ENTIRE web app */
+[data-style-concept="brutalist"] body {
+  background-color: #fffdf5 !important;
+  --bg: #fffdf5;
+  --surface: #fef08a;
+  --surface-raised: #c8f135;
+  --border: #111110;
+  --accent: #ff5c35;
+  --accent-ink: #111110;
+}
+
 [data-style-concept="brutalist"] .melodra-glass,
+[data-style-concept="brutalist"] .liquid-glass-surface,
+[data-style-concept="brutalist"] .liquid-glass-pill,
 [data-style-concept="brutalist"] section > button,
 [data-style-concept="brutalist"] article {
   border: 2.5px solid #111110 !important;
   box-shadow: 4px 4px 0 #111110 !important;
-  border-radius: 12px !important;
+  border-radius: 6px !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-style-concept="minimal"][data-theme="warm-paper"] body,
+[data-theme="warm-paper"] body {
+  background-color: #f5f2eb;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
 }
 
 [data-style-concept="manga"] body {

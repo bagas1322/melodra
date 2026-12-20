@@ -290,9 +290,29 @@ async def get_artist_detail(artist_id: str) -> dict[str, Any] | None:
             if a_data.get("error"):
                 return None
 
-            top_resp = await client.get(f"{DEEZER_BASE}/artist/{clean_id}/top", params={"limit": 15})
+            top_resp = await client.get(f"{DEEZER_BASE}/artist/{clean_id}/top", params={"limit": 40})
             top_items = (top_resp.json().get("data") or []) if top_resp.status_code == 200 else []
-            top_tracks = [_normalize_deezer_track(t) for t in top_items]
+            artist_name_norm = " ".join(str(a_data.get("name") or "").lower().split())
+
+            strict_top_tracks: list[dict[str, Any]] = []
+            appears_on: list[dict[str, Any]] = []
+            for raw_t in top_items:
+                primary_obj = raw_t.get("artist") or {}
+                primary_id = str(primary_obj.get("id") or "")
+                primary_name_norm = " ".join(str(primary_obj.get("name") or "").lower().split())
+                norm_track = _normalize_deezer_track(raw_t)
+                norm_track["_rank"] = int(raw_t.get("rank") or 0)
+                if primary_id == clean_id or (artist_name_norm and primary_name_norm == artist_name_norm):
+                    strict_top_tracks.append(norm_track)
+                else:
+                    appears_on.append(norm_track)
+
+            # Prioritize most popular songs first
+            strict_top_tracks.sort(key=lambda x: x.get("_rank", 0), reverse=True)
+            appears_on.sort(key=lambda x: x.get("_rank", 0), reverse=True)
+            for item in strict_top_tracks + appears_on:
+                item.pop("_rank", None)
+            top_tracks = strict_top_tracks[:25]
 
             albums_resp = await client.get(f"{DEEZER_BASE}/artist/{clean_id}/albums", params={"limit": 12})
             album_items = (albums_resp.json().get("data") or []) if albums_resp.status_code == 200 else []
@@ -313,6 +333,7 @@ async def get_artist_detail(artist_id: str) -> dict[str, Any] | None:
                 "picture": a_data.get("picture_xl") or a_data.get("picture_big") or a_data.get("picture_medium") or "",
                 "fans": int(a_data.get("nb_fan") or 0),
                 "topTracks": top_tracks,
+                "appearsOn": appears_on[:10],
                 "albums": albums,
             }
             _catalog_cache.set(key, detail)
