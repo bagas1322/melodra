@@ -21,6 +21,8 @@ import {
   ShuffleIcon,
 } from "../components/common/Icons";
 import { EmptyState, LoadingState } from "../components/common/StateViews";
+import { CurtainReveal } from "../components/motion/CurtainReveal";
+import { MagneticButton } from "../components/motion/MagneticButton";
 import { FlagshipClassicPlayer } from "../components/player/FlagshipClassicPlayer";
 import { IPodRetroPlayer } from "../components/player/IPodRetroPlayer";
 import { QueueDrawer } from "../components/player/QueueDrawer";
@@ -310,8 +312,8 @@ export const NowPlayingPage: React.FC = () => {
           const isInstrumentalGap =
             lyrics.synced &&
             isActive &&
-            nextLineTime - line.time > 6.5 &&
-            elapsedInLine / lineDur > 0.65;
+            nextLineTime - line.time > 5 &&
+            elapsedInLine / lineDur > 0.62;
 
           const baseOpacity = !lyrics.synced
             ? 0.88
@@ -440,9 +442,9 @@ export const NowPlayingPage: React.FC = () => {
   };
 
   const renderPlayButton = (sizeClass = "w-16 h-16") => (
-    <motion.button
+    <MagneticButton
       type="button"
-      whileTap={{ scale: 0.92 }}
+      strength={6}
       onClick={togglePlay}
       aria-label={isPlaying ? "Jeda lagu" : "Putar lagu"}
       className={`relative ${sizeClass} rounded-full flex items-center justify-center cursor-pointer`}
@@ -460,7 +462,7 @@ export const NowPlayingPage: React.FC = () => {
         />
       )}
       {isPlaying ? <PauseIcon size={24} /> : <PlayIcon size={24} />}
-    </motion.button>
+    </MagneticButton>
   );
 
   const renderTransport = (primaryText: string, secondaryText: string) => (
@@ -519,29 +521,27 @@ export const NowPlayingPage: React.FC = () => {
           <ShuffleIcon size={20} />
         </motion.button>
 
-        <motion.button
+        <MagneticButton
           type="button"
-          whileTap={{ scale: 0.9 }}
           onClick={playPrev}
           aria-label="Lagu sebelumnya"
           className="w-12 h-12 rounded-full flex items-center justify-center cursor-pointer"
           style={{ color: primaryText }}
         >
           <PrevIcon size={24} />
-        </motion.button>
+        </MagneticButton>
 
         {renderPlayButton()}
 
-        <motion.button
+        <MagneticButton
           type="button"
-          whileTap={{ scale: 0.9 }}
           onClick={playNext}
           aria-label="Lagu berikutnya"
           className="w-12 h-12 rounded-full flex items-center justify-center cursor-pointer"
           style={{ color: primaryText }}
         >
           <NextIcon size={24} />
-        </motion.button>
+        </MagneticButton>
 
         <motion.button
           type="button"
@@ -695,20 +695,37 @@ export const NowPlayingPage: React.FC = () => {
                   </AnimatePresence>
                 </div>
               ) : (
-                <img
-                  src={currentTrack.cover}
-                  alt={currentTrack.album || currentTrack.title}
-                  className="w-full h-full rounded-2xl object-cover shadow-2xl border border-white/15"
-                />
+                <motion.div
+                  layoutId={`active-cover-${currentTrack.id}`}
+                  drag="x"
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={0.45}
+                  whileDrag={{ scale: 0.96, rotate: 2 }}
+                  onDragEnd={(_, info) => {
+                    if (info.offset.x < -85) playNext();
+                    else if (info.offset.x > 85) playPrev();
+                  }}
+                  transition={{ type: "spring", stiffness: 300, damping: 28, mass: 0.9 }}
+                  className="w-full h-full rounded-2xl overflow-hidden shadow-2xl border border-white/15 cursor-grab active:cursor-grabbing"
+                >
+                  <img
+                    src={currentTrack.cover}
+                    alt={currentTrack.album || currentTrack.title}
+                    draggable={false}
+                    className="w-full h-full object-cover pointer-events-none"
+                  />
+                </motion.div>
               )}
             </div>
 
             <div className="w-full space-y-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <h1 className="font-display text-3xl font-bold truncate text-white">
-                    {currentTrack.title}
-                  </h1>
+                  <CurtainReveal key={`dt-title-${currentTrack.id}`} immediate>
+                    <h1 className="font-display text-3xl font-bold truncate text-white">
+                      {currentTrack.title}
+                    </h1>
+                  </CurtainReveal>
                   <p className="text-base truncate mt-0.5 text-white/75">
                     {currentTrack.artist}
                   </p>
@@ -889,7 +906,7 @@ export const NowPlayingPage: React.FC = () => {
                   {active && (
                     <motion.span
                       layoutId="now-playing-desktop-mode"
-                      transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.8 }}
+                      transition={{ type: "spring", stiffness: 420, damping: 30, mass: 0.75 }}
                       className="absolute inset-0 rounded-full bg-white/92 shadow-[inset_0_1.5px_2px_rgba(255,255,255,1),0_4px_12px_rgba(0,0,0,0.18)]"
                     />
                   )}
@@ -1426,7 +1443,7 @@ export const NowPlayingPage: React.FC = () => {
                       {active && (
                         <motion.span
                           layoutId="now-playing-mobile-mode"
-                          transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.8 }}
+                          transition={{ type: "spring", stiffness: 420, damping: 30, mass: 0.75 }}
                           className="absolute inset-0 rounded-full bg-neutral-900/90 shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.28),0_4px_12px_rgba(0,0,0,0.18)]"
                         />
                       )}

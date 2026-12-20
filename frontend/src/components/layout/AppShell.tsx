@@ -5,6 +5,8 @@ import { FORMAT_DURATION } from "../../data/constants";
 import { extractCoverPalette } from "../../services/colorExtractor";
 import { useMelodra } from "../../store/useMelodraStore";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon } from "../common/Icons";
+import { EqualizerBars } from "../motion/EqualizerBars";
+import { MagneticButton } from "../motion/MagneticButton";
 import { AnimatedThemeBackdrop } from "./AnimatedThemeBackdrop";
 import { DesktopSidebar } from "./DesktopSidebar";
 import { FloatingPillNav } from "./FloatingPillNav";
@@ -129,17 +131,22 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             onClick={() => navigate("/now-playing")}
             className="flex items-center gap-3 min-w-0 w-72 text-left cursor-pointer"
           >
-            <motion.img
-              layoutId="melodra-active-artwork"
-              transition={{ type: "spring", stiffness: 320, damping: 30 }}
-              src={currentTrack.cover}
-              alt={currentTrack.album || currentTrack.title}
-              className="w-12 h-12 rounded-md object-cover shrink-0 border"
+            <motion.div
+              layoutId={`active-cover-${currentTrack.id}`}
+              transition={{ type: "spring", stiffness: 300, damping: 28, mass: 0.9 }}
+              className="w-12 h-12 rounded-md overflow-hidden shrink-0 border"
               style={{ borderColor: "var(--border)" }}
-            />
+            >
+              <img
+                src={currentTrack.cover}
+                alt={currentTrack.album || currentTrack.title}
+                className="w-full h-full object-cover"
+              />
+            </motion.div>
             <div className="min-w-0">
-              <p className="text-sm font-medium truncate" style={{ color: "var(--text-primary)" }}>
-                {currentTrack.title}
+              <p className="text-sm font-medium truncate flex items-center gap-2" style={{ color: "var(--text-primary)" }}>
+                <span className="truncate">{currentTrack.title}</span>
+                <EqualizerBars isPlaying={isPlaying} color="var(--accent)" className="h-3" />
               </p>
               <p className="text-xs truncate" style={{ color: "var(--text-secondary)" }}>
                 {currentTrack.artist}
@@ -148,33 +155,33 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </button>
 
           <div className="flex-1 flex items-center justify-center gap-4">
-            <button
+            <MagneticButton
               type="button"
               onClick={playPrev}
               aria-label="Lagu sebelumnya"
-              className="w-11 h-11 rounded-full flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
+              className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
               style={{ color: "var(--text-primary)" }}
             >
               <PrevIcon size={18} />
-            </button>
-            <button
+            </MagneticButton>
+            <MagneticButton
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? "Jeda lagu" : "Putar lagu"}
-              className="w-11 h-11 rounded-full flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
+              className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
               style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
             >
               {isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-            </button>
-            <button
+            </MagneticButton>
+            <MagneticButton
               type="button"
               onClick={playNext}
               aria-label="Lagu berikutnya"
-              className="w-11 h-11 rounded-full flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
+              className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer"
               style={{ color: "var(--text-primary)" }}
             >
               <NextIcon size={18} />
-            </button>
+            </MagneticButton>
           </div>
 
           <div className="w-72 flex items-center justify-end gap-3">

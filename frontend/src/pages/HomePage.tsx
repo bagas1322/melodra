@@ -10,6 +10,8 @@ import { Track } from "../types/music";
 import { EmptyState, ErrorState, LoadingState } from "../components/common/StateViews";
 import { ProfileAvatarMenu } from "../components/layout/ProfileAvatarMenu";
 import { TrackRow } from "../components/common/TrackRow";
+import { CurtainReveal } from "../components/motion/CurtainReveal";
+import { TiltCard } from "../components/motion/TiltCard";
 import { PlayIcon } from "../components/common/Icons";
 
 export const HomePage: React.FC = () => {
@@ -150,9 +152,11 @@ export const HomePage: React.FC = () => {
         <section className="space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
-                {isId ? "Trending Sekarang" : "Trending Now"}
-              </h2>
+              <CurtainReveal immediate>
+                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+                  {isId ? "Trending Sekarang" : "Trending Now"}
+                </h2>
+              </CurtainReveal>
               <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
                 {isId ? "Paling banyak diputar minggu ini" : "Most played tracks this week"}
               </p>
@@ -183,49 +187,50 @@ export const HomePage: React.FC = () => {
             className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1.5"
           >
             {charts.slice(0, 10).map((track, idx) => (
-              <motion.button
-                key={`trending-${track.id}`}
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => {
-                  void playTrack(track, charts);
-                  navigate("/now-playing");
-                }}
-                className="trending-card group relative w-[184px] sm:w-[214px] shrink-0 snap-start rounded-2xl overflow-hidden border text-left cursor-pointer melodra-glass flex flex-col"
-                style={{
-                  borderColor: "var(--border)",
-                  backgroundColor: "var(--surface)",
-                  boxShadow: "0 8px 24px rgba(15,23,42,0.06)",
-                }}
-              >
-                <div className="relative aspect-square w-full overflow-hidden bg-neutral-200">
-                  <img
-                    src={track.cover}
-                    alt={track.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  {/* Rank badge */}
-                  <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-black/60 text-white tracking-wide">
-                    #{idx + 1}
-                  </span>
-                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
-                  <span
-                    className="absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:scale-105"
-                    style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-                  >
-                    <Play size={14} fill="currentColor" className="translate-x-[1px]" />
-                  </span>
-                </div>
-                <div className="p-3 flex flex-col gap-0.5 flex-1">
-                  <p className="font-display text-[13.5px] font-bold truncate leading-snug" style={{ color: "var(--text-primary)" }}>
-                    {track.title}
-                  </p>
-                  <p className="text-[11.5px] truncate" style={{ color: "var(--text-secondary)" }}>
-                    {track.artist}
-                  </p>
-                </div>
-              </motion.button>
+              <TiltCard key={`trending-${track.id}`} className="w-[184px] sm:w-[214px] shrink-0 snap-start rounded-2xl">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => {
+                    void playTrack(track, charts);
+                    navigate("/now-playing");
+                  }}
+                  className="trending-card group relative w-full rounded-2xl overflow-hidden border text-left cursor-pointer melodra-glass flex flex-col"
+                  style={{
+                    borderColor: "var(--border)",
+                    backgroundColor: "var(--surface)",
+                    boxShadow: "0 8px 24px rgba(15,23,42,0.06)",
+                  }}
+                >
+                  <div className="relative aspect-square w-full overflow-hidden bg-neutral-200">
+                    <img
+                      src={track.cover}
+                      alt={track.title}
+                      loading="lazy"
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 will-change-transform"
+                    />
+                    {/* Rank badge */}
+                    <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-black/60 text-white tracking-wide">
+                      #{idx + 1}
+                    </span>
+                    <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 to-transparent pointer-events-none" />
+                    <span
+                      className="absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:scale-105"
+                      style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                    >
+                      <Play size={14} fill="currentColor" className="translate-x-[1px]" />
+                    </span>
+                  </div>
+                  <div className="p-3 flex flex-col gap-0.5 flex-1">
+                    <p className="font-display text-[13.5px] font-bold truncate leading-snug" style={{ color: "var(--text-primary)" }}>
+                      {track.title}
+                    </p>
+                    <p className="text-[11.5px] truncate" style={{ color: "var(--text-secondary)" }}>
+                      {track.artist}
+                    </p>
+                  </div>
+                </motion.button>
+              </TiltCard>
             ))}
           </div>
         </section>
