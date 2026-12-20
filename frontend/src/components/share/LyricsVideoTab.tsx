@@ -158,9 +158,22 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
     }
 
     try {
-      const result = await exportLyricsVideo(opts, audioEngine.element, setProgress, controller.signal);
+      const result = await exportLyricsVideo(
+        opts,
+        activeEngine === "iframe" ? null : audioEngine.element,
+        setProgress,
+        controller.signal
+      );
       setExported(result);
-      onToast(isId ? "Video lirik siap disimpan!" : "Lyrics video ready!");
+      if (result.hasAudio) {
+        onToast(isId ? "Video lirik dengan suara siap disimpan!" : "Lyrics video with audio ready!");
+      } else {
+        onToast(
+          isId
+            ? "Video selesai tanpa suara (fallback YouTube / pembatasan CORS)."
+            : "Video exported without audio (YouTube fallback / CORS limit)."
+        );
+      }
     } catch (err) {
       if ((err as Error).message !== "Dibatalkan") {
         onToast(isId ? "Gagal membuat video lirik." : "Could not export video.");
@@ -211,6 +224,20 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
   if (exported) {
     return (
       <div className="space-y-4">
+        {!exported.hasAudio && (
+          <p
+            className="text-[11px] leading-relaxed px-3.5 py-2.5 rounded-xl border"
+            style={{
+              borderColor: "var(--accent)",
+              backgroundColor: "var(--surface)",
+              color: "var(--text-primary)",
+            }}
+          >
+            {isId
+              ? "Video ini diekspor tanpa suara karena lagu sedang memakai YouTube fallback atau pembatasan CORS browser. Kamu bisa menambahkan audio langsung di IG/TikTok."
+              : "This video was exported without audio due to YouTube fallback or browser CORS limits. You can add the audio inside IG/TikTok."}
+          </p>
+        )}
         <div className="flex justify-center">
           <video
             src={exported.url}
@@ -447,8 +474,8 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
           }}
         >
           {isId
-            ? "Catatan: lagu sedang diputar lewat fallback YouTube IFrame. Video animasi lirik tetap dapat diekspor dengan mulus, namun browser membatasi perekaman audionya."
-            : "Note: playing via YouTube IFrame fallback. Lyrics animation exports smoothly, though browsers restrict capturing its audio."}
+            ? "Lagu ini sedang memakai YouTube fallback sehingga audio tidak bisa ikut terekam otomatis. Gunakan stream utama atau tambahkan audio di IG/TikTok."
+            : "This track is using the YouTube fallback, so browsers cannot record its audio automatically. Use the main stream or add audio in IG/TikTok."}
         </p>
       )}
 

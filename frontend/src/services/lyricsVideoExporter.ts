@@ -1,5 +1,4 @@
 import { LyricLine, ShareRatio, Track } from "../types/music";
-import { webAudioEnhancer } from "./audioEnhancer";
 
 export type VideoLayoutPreset = "focus" | "lyrics" | "card";
 export type VideoBgStyle = "small" | "solid" | "blur" | "gradient";
@@ -25,6 +24,7 @@ export interface ExportedLyricsVideo {
   url: string;
   mimeType: string;
   ext: "mp4" | "webm";
+  hasAudio: boolean;
 }
 
 export function getVideoDimensions(ratio: ShareRatio, preview = false): { w: number; h: number } {
@@ -308,13 +308,50 @@ export function pickSupportedVideoMime(): { mimeType: string; ext: "mp4" | "webm
     return { mimeType: "video/webm", ext: "webm" };
   }
   const candidates: Array<{ mimeType: string; ext: "mp4" | "webm" }> = [
-    { mimeType: "video/mp4;codecs=avc1,mp4a.40.2", ext: "mp4" },
-    { mimeType: "video/mp4", ext: "mp4" },
+    { mimeType: "video/mp4;codecs=avc1.42E01E,mp4a.40.2", ext: "mp4" },
     { mimeType: "video/webm;codecs=vp9,opus", ext: "webm" },
     { mimeType: "video/webm;codecs=vp8,opus", ext: "webm" },
+    { mimeType: "video/mp4", ext: "mp4" },
     { mimeType: "video/webm", ext: "webm" },
   ];
-  return candidates.find((c) => MediaRecorder.isTypeSupported(c.mimeType)) || { mimeType: "video/webm", ext: "webm" };
+  return (
+    candidates.find((c) => MediaRecorder.isTypeSupported(c.mimeType)) || {
+      mimeType: "video/webm",
+      ext: "webm",
+    }
+  );
+}
+
+function waitForAudioReady(el: HTMLAudioElement, targetTime: number, timeoutMs = 4500): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      el.removeEventListener("canplay", onReady);
+      el.removeEventListener("playing", onReady);
+      el.removeEventListener("error", finish);
+      resolve();
+    };
+    const onReady = () => finish();
+    const timer = window.setTimeout(finish, timeoutMs);
+
+    el.addEventListener("canplay", onReady, { once: true });
+    el.addEventListener("playing", onReady, { once: true });
+    el.addEventListener("error", finish, { once: true });
+
+    try {
+      if (targetTime > 0 && Number.isFinite(targetTime)) {
+        el.currentTime = targetTime;
+      }
+    } catch {
+      // ignore if metadata not loaded yet
+    }
+    if (el.readyState >= 3) {
+      finish();
+    }
+  });
 }
 
 export async function exportLyricsVideo(
@@ -335,34 +372,92 @@ export async function exportLyricsVideo(
 
   const canvasStream = canvas.captureStream(30);
   const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
-  let hasAudioTrack = false;
+  let hasAudio = false;
 
-  // Gabungkan video canvas + audio track asli via Web Audio singleton (tanpa duplicate source node)
-  if (audioEl) {
+  // Pause main player so audio doesn't echo twice during standalone export recording
+  const mainWasPlaying = Boolean(audioEl && !audioEl.paused);
+  if (audioEl && mainWasPlaying) {
     try {
-      audioEl.crossOrigin = "anonymous";
-      const recStream = await webAudioEnhancer.getRecordingAudioStream(audioEl);
-      if (recStream) {
-        const audioTracks = recStream.getAudioTracks();
-        if (audioTracks.length > 0) {
-          audioTracks.forEach((tr) => combinedTracks.push(tr));
-          hasAudioTrack = true;
+      audioEl.pause();
+    } catch {
+      // ignore
+    }
+  }
+
+  let exportAudio: HTMLAudioElement | null = null;
+  let exportBlobUrl: string | null = null;
+  let exportCtx: AudioContext | null = null;
+  let audioTracks: MediaStreamTrack[] = [];
+
+  const sourceUrl = audioEl?.currentSrc || audioEl?.src || "";
+  if (sourceUrl) {
+    // Prefer fetching into a same-origin Blob URL so Web Audio never gets CORS-tainted silence
+    try {
+      if (sourceUrl.startsWith("blob:") || sourceUrl.startsWith("data:")) {
+        exportBlobUrl = null;
+      } else {
+        const res = await fetch(sourceUrl, { mode: "cors" });
+        if (res.ok) {
+          const audioBlob = await res.blob();
+          if (audioBlob && audioBlob.size > 0) {
+            exportBlobUrl = URL.createObjectURL(audioBlob);
+          }
         }
       }
     } catch {
-      // Fall back to element captureStream below if supported
+      // CORS fetch failed; still try standalone <audio crossOrigin="anonymous"> below
+      exportBlobUrl = null;
     }
 
-    if (!hasAudioTrack) {
+    const standaloneUrl = exportBlobUrl || sourceUrl;
+    exportAudio = new Audio();
+    exportAudio.preload = "auto";
+    // CRITICAL: set crossOrigin BEFORE assigning src so Chromium/Safari allow untainted capture
+    if (!standaloneUrl.startsWith("blob:") && !standaloneUrl.startsWith("data:")) {
+      exportAudio.crossOrigin = "anonymous";
+    }
+    exportAudio.src = standaloneUrl;
+    exportAudio.load();
+
+    // Standalone AudioContext + MediaStreamDestination
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
       try {
-        const cap = (audioEl as HTMLAudioElement & { captureStream?: () => MediaStream }).captureStream;
+        exportCtx = new AudioCtx();
+        if (exportCtx.state === "suspended") {
+          await exportCtx.resume();
+        }
+        const sourceNode = exportCtx.createMediaElementSource(exportAudio);
+        const dest = exportCtx.createMediaStreamDestination();
+        sourceNode.connect(dest);
+        sourceNode.connect(exportCtx.destination);
+        audioTracks = dest.stream.getAudioTracks();
+      } catch {
+        audioTracks = [];
+      }
+    }
+
+    // Fallback: HTMLMediaElement.captureStream() on Chrome/Edge/Android if Web Audio dest has 0 tracks
+    if (audioTracks.length === 0) {
+      try {
+        const cap = (exportAudio as HTMLAudioElement & { captureStream?: () => MediaStream })
+          .captureStream;
         if (typeof cap === "function") {
-          const fallbackStream = cap.call(audioEl);
-          fallbackStream.getAudioTracks().forEach((tr) => combinedTracks.push(tr));
+          const capStream = cap.call(exportAudio);
+          audioTracks = capStream.getAudioTracks();
         }
       } catch {
-        // Ignore unsupported browsers
+        audioTracks = [];
       }
+    }
+
+    console.log("[VideoExport] Audio tracks:", audioTracks.length, audioTracks[0]?.readyState);
+
+    if (audioTracks.length > 0) {
+      audioTracks.forEach((tr) => combinedTracks.push(tr));
+      hasAudio = true;
     }
   }
 
@@ -373,6 +468,17 @@ export async function exportLyricsVideo(
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
+  // Ensure audio is seeked & ready before recorder.start() so the opening second isn't silent
+  if (exportAudio) {
+    await waitForAudioReady(exportAudio, Math.max(0, opts.startTime));
+    try {
+      exportAudio.currentTime = Math.max(0, opts.startTime);
+      await exportAudio.play();
+    } catch {
+      // ignore autoplay block if any
+    }
+  }
+
   return new Promise<ExportedLyricsVideo>((resolve, reject) => {
     const startMs = performance.now();
     const totalMs = Math.max(3000, opts.clipDuration * 1000);
@@ -382,9 +488,24 @@ export async function exportLyricsVideo(
     const cleanup = () => {
       window.cancelAnimationFrame(raf);
       canvasStream.getVideoTracks().forEach((t) => t.stop());
-      if (audioEl) {
+      if (exportAudio) {
         try {
-          audioEl.pause();
+          exportAudio.pause();
+          exportAudio.src = "";
+        } catch {
+          // ignore
+        }
+      }
+      if (exportCtx) {
+        try {
+          void exportCtx.close();
+        } catch {
+          // ignore
+        }
+      }
+      if (exportBlobUrl) {
+        try {
+          URL.revokeObjectURL(exportBlobUrl);
         } catch {
           // ignore
         }
@@ -412,6 +533,7 @@ export async function exportLyricsVideo(
         url: URL.createObjectURL(blob),
         mimeType: picked.mimeType,
         ext: picked.ext,
+        hasAudio,
       });
     };
 
@@ -423,16 +545,7 @@ export async function exportLyricsVideo(
       { once: true }
     );
 
-    if (audioEl) {
-      try {
-        audioEl.currentTime = Math.max(0, opts.startTime);
-        void audioEl.play().catch(() => {});
-      } catch {
-        // ignore seek/play race
-      }
-    }
-
-    recorder.start(200);
+    recorder.start(250);
 
     const drawLoop = (now: number) => {
       if (signal.aborted) return;
