@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Play, Share2, Square, X } from "lucide-react";
 import { FORMAT_DURATION } from "../../data/constants";
 import { audioEngine } from "../../services/audioEngine";
+import { resolveAudioSource } from "../../services/audioResolver";
 import { useMelodra } from "../../store/useMelodraStore";
 import {
+  createBlurredCoverCache,
   drawLyricsVideoFrame,
   ExportedLyricsVideo,
   exportLyricsVideo,
@@ -71,6 +73,7 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const coverImgRef = useRef<HTMLImageElement | null>(null);
+  const blurredCacheRef = useRef<HTMLCanvasElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const maxStart = Math.max(0, (track.duration || 180) - 10);
@@ -94,12 +97,14 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
     [bgStyle, clipDuration, fontFamily, fontWeight, layout, lines, primaryColor, ratio, secondaryColor, showWatermark, startTime, track]
   );
 
-  // Load cover image once with crossOrigin="anonymous"
+  // Load cover image once with crossOrigin="anonymous" & cache blurred canvas
   useEffect(() => {
     void loadCoverImageSafe(track.cover).then((img) => {
       coverImgRef.current = img;
+      const { w, h } = getVideoDimensions(ratio, true);
+      blurredCacheRef.current = createBlurredCoverCache(img, w, h);
     });
-  }, [track.cover]);
+  }, [track.cover, ratio]);
 
   // Live canvas preview loop
   useEffect(() => {
@@ -117,7 +122,7 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
 
     const draw = (now: number) => {
       const elapsed = isPreviewing ? ((now - started) / 1000) % Math.max(1, clipDuration) : 1.2;
-      drawLyricsVideoFrame(ctx, w, h, opts, elapsed, coverImgRef.current);
+      drawLyricsVideoFrame(ctx, w, h, opts, elapsed, coverImgRef.current, blurredCacheRef.current);
       if (isPreviewing) {
         raf = window.requestAnimationFrame(draw);
       }
@@ -158,11 +163,25 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
     }
 
     try {
+      // If currently on YouTube IFrame fallback, attempt one fast direct stream resolve for export audio
+      let fallbackUrl: string | undefined;
+      if (activeEngine === "iframe") {
+        try {
+          const resolved = await resolveAudioSource(track, "standard");
+          if (resolved?.mode === "stream" && resolved.streamUrl) {
+            fallbackUrl = resolved.streamUrl;
+          }
+        } catch {
+          fallbackUrl = undefined;
+        }
+      }
+
       const result = await exportLyricsVideo(
         opts,
         activeEngine === "iframe" ? null : audioEngine.element,
         setProgress,
-        controller.signal
+        controller.signal,
+        fallbackUrl
       );
       setExported(result);
       if (result.hasAudio) {
@@ -360,7 +379,10 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
             ))}
           </div>
           <div className="flex gap-1.5">
-            {[15, 30].map((sec) => (
+            {[
+              { sec: 15, label: "15s Story" },
+              { sec: 30, label: "30s Reels" },
+            ].map(({ sec, label }) => (
               <button
                 key={sec}
                 type="button"
@@ -372,7 +394,7 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
                   color: "var(--text-primary)",
                 }}
               >
-                {sec} dtk
+                {label}
               </button>
             ))}
           </div>
@@ -461,6 +483,30 @@ export const LyricsVideoTab: React.FC<LyricsVideoTabProps> = ({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Audio Readiness Status Badge */}
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border ${
+            activeEngine === "iframe"
+              ? "bg-amber-50 text-amber-800 border-amber-200"
+              : "bg-emerald-50 text-emerald-800 border-emerald-200"
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              activeEngine === "iframe" ? "bg-amber-500" : "bg-emerald-500"
+            }`}
+          />
+          {activeEngine === "iframe"
+            ? isId
+              ? "Mode Tanpa Suara (YouTube Fallback)"
+              : "Silent Mode (YouTube Fallback)"
+            : isId
+              ? "Audio Siap Direkam"
+              : "Audio Ready to Record"}
+        </span>
       </div>
 
       {/* Honest note when playing via YouTube IFrame fallback */}

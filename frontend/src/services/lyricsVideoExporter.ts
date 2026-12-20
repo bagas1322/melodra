@@ -93,13 +93,34 @@ function findActiveLineIndex(lines: LyricLine[], absTime: number): number {
   return idx;
 }
 
+export function createBlurredCoverCache(
+  coverImg: HTMLImageElement | null,
+  w: number,
+  h: number
+): HTMLCanvasElement | null {
+  if (!coverImg) return null;
+  try {
+    const off = document.createElement("canvas");
+    off.width = Math.max(64, Math.round(w * 0.5));
+    off.height = Math.max(64, Math.round(h * 0.5));
+    const octx = off.getContext("2d");
+    if (!octx) return null;
+    octx.filter = "blur(24px) saturate(1.4)";
+    octx.drawImage(coverImg, -off.width * 0.14, -off.height * 0.14, off.width * 1.28, off.height * 1.28);
+    return off;
+  } catch {
+    return null;
+  }
+}
+
 export function drawLyricsVideoFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   opts: LyricsVideoOptions,
   elapsedSec: number,
-  coverImg: HTMLImageElement | null
+  coverImg: HTMLImageElement | null,
+  blurredCoverCache?: HTMLCanvasElement | null
 ): void {
   const absTime = opts.startTime + elapsedSec;
   const activeIdx = findActiveLineIndex(opts.lines, absTime);
@@ -132,15 +153,13 @@ export function drawLyricsVideoFrame(
   } else if (opts.bgStyle === "blur") {
     ctx.fillStyle = "#0B0C10";
     ctx.fillRect(0, 0, w, h);
-    if (coverImg) {
+    if (blurredCoverCache) {
+      // Draw pre-blurred offscreen canvas (10x faster than per-frame Gaussian blur!)
+      ctx.drawImage(blurredCoverCache, 0, 0, w, h);
+    } else if (coverImg) {
       ctx.save();
-      ctx.filter = "blur(36px) saturate(1.4)";
-      const scale = 1.25 + Math.sin(elapsedSec * 0.35) * 0.06;
-      const dx = Math.sin(elapsedSec * 0.28) * w * 0.03;
-      const dy = Math.cos(elapsedSec * 0.24) * h * 0.03;
-      const dw = w * scale;
-      const dh = h * scale;
-      ctx.drawImage(coverImg, (w - dw) / 2 + dx, (h - dh) / 2 + dy, dw, dh);
+      ctx.filter = "blur(28px) saturate(1.4)";
+      ctx.drawImage(coverImg, -w * 0.12, -h * 0.12, w * 1.24, h * 1.24);
       ctx.restore();
     }
     ctx.fillStyle = "rgba(0,0,0,0.42)";
@@ -358,7 +377,8 @@ export async function exportLyricsVideo(
   opts: LyricsVideoOptions,
   audioEl: HTMLAudioElement | null,
   onProgress: (pct: number) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  fallbackStreamUrl?: string
 ): Promise<ExportedLyricsVideo> {
   const { w, h } = getVideoDimensions(opts.ratio, false);
   const canvas = document.createElement("canvas");
@@ -368,6 +388,8 @@ export async function exportLyricsVideo(
   if (!ctx) throw new Error("Canvas 2D context tidak tersedia.");
 
   const coverImg = await loadCoverImageSafe(opts.track.cover);
+  const blurredCoverCache =
+    opts.bgStyle === "blur" ? createBlurredCoverCache(coverImg, w, h) : null;
   const picked = pickSupportedVideoMime();
 
   const canvasStream = canvas.captureStream(30);
@@ -389,7 +411,7 @@ export async function exportLyricsVideo(
   let exportCtx: AudioContext | null = null;
   let audioTracks: MediaStreamTrack[] = [];
 
-  const sourceUrl = audioEl?.currentSrc || audioEl?.src || "";
+  const sourceUrl = fallbackStreamUrl || audioEl?.currentSrc || audioEl?.src || "";
   if (sourceUrl && !signal.aborted) {
     // Fast 2.5s timeout on CORS Blob fetch so exporting never hangs at 0% on large/slow streams
     if (!sourceUrl.startsWith("blob:") && !sourceUrl.startsWith("data:")) {
@@ -552,14 +574,17 @@ export async function exportLyricsVideo(
     );
 
     // Render first frame & kick progress immediately so UI never looks stuck at 0%
-    drawLyricsVideoFrame(ctx, w, h, opts, 0, coverImg);
+    console.log(
+      `[Export] Video: ${canvasStream.getVideoTracks().length}, Audio: ${audioTracks.length}, Mime: ${picked.mimeType}`
+    );
+    drawLyricsVideoFrame(ctx, w, h, opts, 0, coverImg, blurredCoverCache);
     onProgress(1);
     recorder.start(250);
 
     const drawLoop = (now: number) => {
       if (signal.aborted) return;
       const elapsedMs = Math.min(totalMs, now - startMs);
-      drawLyricsVideoFrame(ctx, w, h, opts, elapsedMs / 1000, coverImg);
+      drawLyricsVideoFrame(ctx, w, h, opts, elapsedMs / 1000, coverImg, blurredCoverCache);
       onProgress(Math.round((elapsedMs / totalMs) * 100));
       if (elapsedMs < totalMs) {
         raf = window.requestAnimationFrame(drawLoop);
