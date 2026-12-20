@@ -322,7 +322,7 @@ export function pickSupportedVideoMime(): { mimeType: string; ext: "mp4" | "webm
   );
 }
 
-function waitForAudioReady(el: HTMLAudioElement, targetTime: number, timeoutMs = 4500): Promise<void> {
+function waitForAudioReady(el: HTMLAudioElement, targetTime: number, timeoutMs = 1800): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
     const finish = () => {
@@ -390,23 +390,29 @@ export async function exportLyricsVideo(
   let audioTracks: MediaStreamTrack[] = [];
 
   const sourceUrl = audioEl?.currentSrc || audioEl?.src || "";
-  if (sourceUrl) {
-    // Prefer fetching into a same-origin Blob URL so Web Audio never gets CORS-tainted silence
-    try {
-      if (sourceUrl.startsWith("blob:") || sourceUrl.startsWith("data:")) {
-        exportBlobUrl = null;
-      } else {
-        const res = await fetch(sourceUrl, { mode: "cors" });
+  if (sourceUrl && !signal.aborted) {
+    // Fast 2.5s timeout on CORS Blob fetch so exporting never hangs at 0% on large/slow streams
+    if (!sourceUrl.startsWith("blob:") && !sourceUrl.startsWith("data:")) {
+      const fetchCtrl = new AbortController();
+      const fetchTimer = window.setTimeout(() => fetchCtrl.abort(), 2500);
+      try {
+        const res = await fetch(sourceUrl, { mode: "cors", signal: fetchCtrl.signal });
         if (res.ok) {
-          const audioBlob = await res.blob();
-          if (audioBlob && audioBlob.size > 0) {
-            exportBlobUrl = URL.createObjectURL(audioBlob);
+          const contentLen = Number(res.headers.get("content-length") || 0);
+          // Only buffer full Blob when reasonably small (< 12 MB)
+          if (contentLen === 0 || contentLen < 12 * 1024 * 1024) {
+            const audioBlob = await res.blob();
+            if (audioBlob && audioBlob.size > 0) {
+              exportBlobUrl = URL.createObjectURL(audioBlob);
+            }
           }
         }
+      } catch {
+        // Timeout or CORS block; immediately fall through to standalone streaming <audio>
+        exportBlobUrl = null;
+      } finally {
+        window.clearTimeout(fetchTimer);
       }
-    } catch {
-      // CORS fetch failed; still try standalone <audio crossOrigin="anonymous"> below
-      exportBlobUrl = null;
     }
 
     const standaloneUrl = exportBlobUrl || sourceUrl;
@@ -468,12 +474,12 @@ export async function exportLyricsVideo(
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
-  // Ensure audio is seeked & ready before recorder.start() so the opening second isn't silent
-  if (exportAudio) {
-    await waitForAudioReady(exportAudio, Math.max(0, opts.startTime));
+  // Ensure audio is seeked & ready (max 1.8s wait) before recorder.start()
+  if (exportAudio && !signal.aborted) {
+    await waitForAudioReady(exportAudio, Math.max(0, opts.startTime), 1800);
     try {
       exportAudio.currentTime = Math.max(0, opts.startTime);
-      await exportAudio.play();
+      void exportAudio.play().catch(() => {});
     } catch {
       // ignore autoplay block if any
     }
@@ -545,6 +551,9 @@ export async function exportLyricsVideo(
       { once: true }
     );
 
+    // Render first frame & kick progress immediately so UI never looks stuck at 0%
+    drawLyricsVideoFrame(ctx, w, h, opts, 0, coverImg);
+    onProgress(1);
     recorder.start(250);
 
     const drawLoop = (now: number) => {
