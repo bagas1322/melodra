@@ -186,8 +186,8 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const resolveSafeDuration = useCallback((reported: number, catalogDuration: number): number => {
     const rep = Number.isFinite(reported) && reported > 0 ? reported : 0;
     const cat = Number.isFinite(catalogDuration) && catalogDuration > 0 ? catalogDuration : 0;
-    if (cat > 0 && rep > cat + 25) return cat;
-    if (cat > 0 && rep > cat * 1.25) return cat;
+    if (cat > 0 && rep > cat + 12) return cat;
+    if (cat > 0 && rep > cat * 1.15) return cat;
     return rep || cat;
   }, []);
 

@@ -193,11 +193,36 @@ def _pick_best_video_url(
         with yt_dlp.YoutubeDL(flat_opts) as ydl:
             info = ydl.extract_info(f"ytsearch8:{query}", download=False)
             entries = (info or {}).get("entries") or []
+            valid_entries = [e for e in entries if e and (e.get("id") or e.get("url"))]
+            # Hard duration tolerance filter (<= 12s strict, <= 20s relaxed) so >5min videos never slip through
+            if expected_duration > 30:
+                strict = [
+                    e for e in valid_entries
+                    if int(e.get("duration") or 0) > 0
+                    and abs(int(e.get("duration") or 0) - expected_duration) <= 12
+                ]
+                if strict:
+                    valid_entries = strict
+                else:
+                    relaxed = [
+                        e for e in valid_entries
+                        if int(e.get("duration") or 0) > 0
+                        and abs(int(e.get("duration") or 0) - expected_duration) <= 20
+                    ]
+                    valid_entries = relaxed
+            else:
+                valid_entries = [
+                    e for e in valid_entries
+                    if int(e.get("duration") or 0) == 0 or int(e.get("duration") or 0) <= 360
+                ]
+
+            if not valid_entries:
+                return None
+
             ranked = sorted(
                 [
                     (e, _score_candidate(e, expected_title, expected_duration, expected_artist))
-                    for e in entries
-                    if e and (e.get("id") or e.get("url"))
+                    for e in valid_entries
                 ],
                 key=lambda pair: pair[1],
                 reverse=True,
@@ -370,7 +395,9 @@ async def _fallback_audius(title: str, artist: str, expected_duration: int = 0) 
                     continue
                 if title_words and not any(w in item_title.lower() for w in title_words):
                     continue
-                if expected_duration > 30 and abs(dur - expected_duration) > 45:
+                if expected_duration > 30 and abs(dur - expected_duration) > 20:
+                    continue
+                if expected_duration <= 0 and dur > 360:
                     continue
                 stream_url = f"https://discoveryprovider.audius.co/v1/tracks/{item_id}/stream?app_name=Melodra"
                 cache_key = f"aud_{item_id}"
