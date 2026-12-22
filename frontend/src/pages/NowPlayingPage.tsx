@@ -509,6 +509,7 @@ export const NowPlayingPage: React.FC = () => {
                         color: fillActiveColor,
                         ["--lyric-active" as string]: fillActiveColor,
                         opacity: 1,
+                        textShadow: isLightSurface ? "none" : undefined,
                         filter: isLightSurface ? "none" : undefined,
                       } as React.CSSProperties)
                     : {
@@ -518,7 +519,7 @@ export const NowPlayingPage: React.FC = () => {
                         filter: blurPx > 0 ? `blur(${blurPx}px)` : "blur(0px)",
                         transform: `translate3d(0,0,0) scale(${scaleVal})`,
                         transition:
-                          "opacity 150ms cubic-bezier(0.2, 0, 0, 1), filter 160ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1)",
+                          "opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), filter 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 360ms cubic-bezier(0.22, 1, 0.36, 1)",
                       }
                 }
               >
