@@ -508,9 +508,9 @@ export const NowPlayingPage: React.FC = () => {
                         fontFamily: "'DM Sans', system-ui, sans-serif",
                         ["--lyric-active" as string]: fillActiveColor,
                         ["--lyric-inactive" as string]: fillDimColor,
-                        animationDuration: `${lineDur}s`,
-                        animationDelay: `-${elapsedInLine}s`,
-                        animationPlayState: isPlaying ? "running" : "paused",
+                        ["--line-progress" as string]: String(
+                          Math.max(0, Math.min(1, elapsedInLine / Math.max(0.25, lineDur)))
+                        ),
                         opacity: 1,
                         filter: isLightSurface ? "none" : undefined,
                       } as React.CSSProperties)

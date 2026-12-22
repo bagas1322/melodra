@@ -866,35 +866,24 @@ input[type="range"].melodra-range::-moz-range-thumb {
 /* ============================================================================
    60fps Butter-Smooth Soft-Edge Karaoke Lyric Fill (GPU-accelerated)
    ============================================================================ */
-@keyframes melodra-lyric-wipe {
-  from {
-    background-position: 100% 0%;
-  }
-  to {
-    background-position: 0% 0%;
-  }
-}
-
+/* Locked 100% to live audio.currentTime via rAF --line-progress (zero CSS keyframe drift!) */
 .lyric-fill-active {
   color: transparent !important;
   background-image: linear-gradient(
     90deg,
     var(--lyric-active, #ffffff) 0%,
-    var(--lyric-active, #ffffff) 42%,
-    var(--lyric-inactive, rgba(255, 255, 255, 0.34)) 58%,
+    var(--lyric-active, #ffffff) calc(var(--line-progress, 0) * 100%),
+    var(--lyric-inactive, rgba(255, 255, 255, 0.34)) calc(var(--line-progress, 0) * 100% + 14%),
     var(--lyric-inactive, rgba(255, 255, 255, 0.34)) 100%
   );
-  background-size: 240% 100%;
+  background-size: 100% 100%;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  animation-name: melodra-lyric-wipe;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-  transform: translate3d(0, -2px, 0) scale(1.03);
-  filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.24));
-  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), filter 340ms ease;
-  will-change: background-position, transform;
+  transform: translate3d(0, -1px, 0) scale(1.03);
+  filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.2));
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  will-change: transform;
 }
 
 .lyric-line-item:hover {
