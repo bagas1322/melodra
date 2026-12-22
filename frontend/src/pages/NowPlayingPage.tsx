@@ -8,6 +8,12 @@ import { fetchVideoStream } from "../services/api";
 import { audioEngine } from "../services/audioEngine";
 import { youtubeIframeEngine } from "../services/youtubeIframeEngine";
 import { useMelodra } from "../store/useMelodraStore";
+import {
+  DEFAULT_VISUAL_LOOKAHEAD_SEC,
+  findActiveLineBinary,
+  getLyricOffset,
+  setLyricOffset,
+} from "../utils/lyricOffset";
 import { DesktopPlayerLayout } from "../types/music";
 import {
   ChevronDownIcon,
@@ -144,38 +150,107 @@ export const NowPlayingPage: React.FC = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
 
-  // Single-source-of-truth high-precision playback clock for synced lyrics (60fps rAF)
-  const [syncTime, setSyncTime] = useState<number>(currentTime);
-  useEffect(() => {
-    setSyncTime(currentTime);
-  }, [currentTime, currentTrack?.id]);
+  // Per-track manual LRC offset persisted in localStorage + zero-lag rAF binary search sync
+  const [lyricOffset, setLyricOffsetState] = useState<number>(() =>
+    getLyricOffset(currentTrack?.id)
+  );
+  const lyricOffsetRef = useRef<number>(lyricOffset);
+  lyricOffsetRef.current = lyricOffset;
 
+  const [activeLyricIndex, setActiveLyricIndex] = useState<number>(0);
+  const activeLyricIndexRef = useRef<number>(0);
+  activeLyricIndexRef.current = activeLyricIndex;
+
+  // Reset offset & active line cleanly when switching tracks
   useEffect(() => {
-    if (!isPlaying || !lyrics?.synced) return;
+    const saved = getLyricOffset(currentTrack?.id);
+    setLyricOffsetState(saved);
+    lyricOffsetRef.current = saved;
+    const initialIdx =
+      lyrics?.synced && lyrics.lines.length > 0
+        ? findActiveLineBinary(
+            lyrics.lines,
+            (Number(currentTime) || 0) + saved + DEFAULT_VISUAL_LOOKAHEAD_SEC
+          )
+        : -1;
+    setActiveLyricIndex(initialIdx);
+    activeLyricIndexRef.current = initialIdx;
+  }, [currentTrack?.id, lyrics?.synced]);
+
+  const adjustLyricOffset = (delta: number | "reset") => {
+    const next = delta === "reset" ? 0 : lyricOffset + delta;
+    const saved = setLyricOffset(currentTrack?.id, next);
+    setLyricOffsetState(saved);
+    lyricOffsetRef.current = saved;
+    if (lyrics?.synced && lyrics.lines.length > 0) {
+      const live =
+        activeEngine === "iframe"
+          ? youtubeIframeEngine.getCurrentTime()
+          : audioEngine.element.currentTime;
+      const eff = (Number.isFinite(live) ? live : currentTime) + saved + DEFAULT_VISUAL_LOOKAHEAD_SEC;
+      const idx = findActiveLineBinary(lyrics.lines, eff);
+      if (idx !== activeLyricIndexRef.current) {
+        activeLyricIndexRef.current = idx;
+        setActiveLyricIndex(idx);
+      }
+    }
+  };
+
+  // Immediate sync on seek / pause / resume
+  useEffect(() => {
+    if (!lyrics?.synced || lyrics.lines.length === 0) {
+      if (activeLyricIndexRef.current !== -1) {
+        activeLyricIndexRef.current = -1;
+        setActiveLyricIndex(-1);
+      }
+      return;
+    }
+    const eff = (Number(currentTime) || 0) + lyricOffsetRef.current + DEFAULT_VISUAL_LOOKAHEAD_SEC;
+    const idx = findActiveLineBinary(lyrics.lines, eff);
+    if (idx !== activeLyricIndexRef.current) {
+      activeLyricIndexRef.current = idx;
+      setActiveLyricIndex(idx);
+    }
+  }, [currentTime, lyrics]);
+
+  // 60fps requestAnimationFrame loop: triggers React setState ONLY when activeLineIndex changes!
+  useEffect(() => {
+    if (!isPlaying || !lyrics?.synced || lyrics.lines.length === 0) return;
     let raf = 0;
+    const lines = lyrics.lines;
+
     const tick = () => {
       const live =
         activeEngine === "iframe"
           ? youtubeIframeEngine.getCurrentTime()
           : audioEngine.element.currentTime;
       if (Number.isFinite(live) && live >= 0) {
-        setSyncTime(live);
+        const eff = live + lyricOffsetRef.current + DEFAULT_VISUAL_LOOKAHEAD_SEC;
+        const idx = findActiveLineBinary(lines, eff);
+        if (idx !== activeLyricIndexRef.current) {
+          activeLyricIndexRef.current = idx;
+          setActiveLyricIndex(idx);
+        }
+        // Directly update --line-progress CSS variable on active DOM node (zero React re-render)
+        const node = activeLyricRef.current;
+        if (node && idx >= 0 && idx < lines.length) {
+          const start = Number(lines[idx].time) || 0;
+          const end =
+            idx + 1 < lines.length
+              ? Number(lines[idx + 1].time) || start + 4
+              : duration > start
+                ? duration
+                : start + 4.5;
+          const rawProg = Math.max(0, Math.min(1, (eff - start) / Math.max(0.25, end - start)));
+          node.style.setProperty("--line-progress", rawProg.toFixed(4));
+        }
       }
       raf = window.requestAnimationFrame(tick);
     };
+
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [activeEngine, isPlaying, lyrics?.synced]);
-
-  const activeLyricIndex = useMemo(() => {
-    if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
-    const t = Number(syncTime) || 0;
-    for (let i = lyrics.lines.length - 1; i >= 0; i--) {
-      const lineTime = Number(lyrics.lines[i].time) || 0;
-      if (t >= lineTime) return i;
-    }
-    return 0;
-  }, [lyrics, syncTime]);
+  }, [activeEngine, duration, isPlaying, lyrics]);
 
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
@@ -312,6 +387,55 @@ export const NowPlayingPage: React.FC = () => {
             : "space-y-6 pt-[12vh] pb-[30vh] lg:pt-[18vh] lg:pb-[36vh]"
         }
       >
+        {/* Subtle per-track lyric sync offset control (-0.5s / +0.5s / Reset) */}
+        {lyrics.synced && !compact && (
+          <div className="flex items-center justify-start gap-1.5 pb-1 opacity-75 hover:opacity-100 transition-opacity">
+            <span
+              className="text-[10px] font-semibold uppercase tracking-wider mr-1"
+              style={{ color: scope === "desktop" ? "rgba(255,255,255,0.72)" : "var(--text-secondary)" }}
+            >
+              {isId ? "Sinkron" : "Sync"}
+            </span>
+            <button
+              type="button"
+              onClick={() => adjustLyricOffset(-0.5)}
+              className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border cursor-pointer"
+              style={{
+                borderColor: scope === "desktop" ? "rgba(255,255,255,0.28)" : "var(--border)",
+                color: scope === "desktop" ? "#FFFFFF" : "var(--text-primary)",
+              }}
+            >
+              -0.5s
+            </button>
+            <span
+              className="px-1.5 text-[10px] font-mono font-bold tabular-nums"
+              style={{ color: scope === "desktop" ? "#FFFFFF" : "var(--text-primary)" }}
+            >
+              {lyricOffset > 0 ? `+${lyricOffset.toFixed(1)}s` : `${lyricOffset.toFixed(1)}s`}
+            </span>
+            <button
+              type="button"
+              onClick={() => adjustLyricOffset(0.5)}
+              className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border cursor-pointer"
+              style={{
+                borderColor: scope === "desktop" ? "rgba(255,255,255,0.28)" : "var(--border)",
+                color: scope === "desktop" ? "#FFFFFF" : "var(--text-primary)",
+              }}
+            >
+              +0.5s
+            </button>
+            {lyricOffset !== 0 && (
+              <button
+                type="button"
+                onClick={() => adjustLyricOffset("reset")}
+                className="px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer underline"
+                style={{ color: scope === "desktop" ? "rgba(255,255,255,0.8)" : "var(--text-secondary)" }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        )}
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
           const distance = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
@@ -333,7 +457,20 @@ export const NowPlayingPage: React.FC = () => {
                 : line.time + 4.8;
           // Exact timestamp delta (zero artificial multiplier or offset)
           const lineDur = Math.max(0.25, nextLineTime - line.time);
-          const elapsedInLine = Math.max(0, Math.min(lineDur, syncTime - line.time));
+          const liveNow =
+            activeEngine === "iframe"
+              ? youtubeIframeEngine.getCurrentTime()
+              : audioEngine.element.currentTime;
+          const elapsedInLine = Math.max(
+            0,
+            Math.min(
+              lineDur,
+              (Number.isFinite(liveNow) ? liveNow : currentTime) +
+                lyricOffset +
+                DEFAULT_VISUAL_LOOKAHEAD_SEC -
+                line.time
+            )
+          );
           const isInstrumentalGap =
             lyrics.synced &&
             isActive &&
@@ -433,7 +570,7 @@ export const NowPlayingPage: React.FC = () => {
                         filter: blurPx > 0 ? `blur(${blurPx}px)` : "blur(0px)",
                         transform: `translate3d(0,0,0) scale(${scaleVal})`,
                         transition:
-                          "opacity 380ms ease, filter 420ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
+                          "opacity 190ms cubic-bezier(0.2, 0, 0, 1), filter 200ms cubic-bezier(0.2, 0, 0, 1), transform 200ms cubic-bezier(0.2, 0, 0, 1)",
                       }
                 }
               >
