@@ -22,7 +22,7 @@ const PRESETS: { id: ReverbPreset; label: string }[] = [
 ];
 
 export const AudioLabSettingsPage: React.FC = () => {
-  const { settings } = useMelodra();
+  const { settings, activeEngine } = useMelodra();
   const isId = settings.language === "id";
   const [lab, setLab] = useState<AudioLabSettings>(() => webAudioEnhancer.getAudioLab());
 
@@ -37,6 +37,7 @@ export const AudioLabSettingsPage: React.FC = () => {
       mix: p.defaultMix,
       roomSize: p.defaultRoom,
       damping: p.defaultDamping,
+      wet: p.defaultWet,
     });
   };
 
@@ -51,6 +52,17 @@ export const AudioLabSettingsPage: React.FC = () => {
           : "Concert reverb (ConvolverNode) & Bass Boost with anti-clipping limiter."
       }
     >
+      {/* Honest notice when playing via YouTube IFrame fallback */}
+      {activeEngine === "iframe" && (
+        <p
+          className="text-[11px] leading-relaxed px-3.5 py-2.5 rounded-xl border bg-amber-50 text-amber-800 border-amber-200"
+        >
+          {isId
+            ? "Catatan: lagu sedang memakai fallback YouTube IFrame yang dibatasi browser. Efek Audio Lab hanya aktif pada sumber audio utama (<audio>)."
+            : "Note: playing via YouTube IFrame fallback. Audio Lab effects only apply to the main <audio> stream."}
+        </p>
+      )}
+
       {/* Reverb Presets */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">

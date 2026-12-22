@@ -31,25 +31,26 @@ export const DEFAULT_AUDIO_LAB: AudioLabSettings = {
 
 export const REVERB_PRESET_PARAMS: Record<
   ReverbPreset,
-  { duration: number; decay: number; defaultMix: number; defaultRoom: number; defaultDamping: number }
+  { duration: number; decay: number; stereoSpread: number; defaultMix: number; defaultRoom: number; defaultDamping: number; defaultWet: number }
 > = {
-  off: { duration: 0.1, decay: 1, defaultMix: 0, defaultRoom: 0, defaultDamping: 50 },
-  room: { duration: 0.7, decay: 2.8, defaultMix: 20, defaultRoom: 30, defaultDamping: 55 },
-  studio: { duration: 0.9, decay: 3.1, defaultMix: 22, defaultRoom: 38, defaultDamping: 62 },
-  bathroom: { duration: 1.3, decay: 2.1, defaultMix: 34, defaultRoom: 48, defaultDamping: 20 },
-  plate: { duration: 1.8, decay: 2.4, defaultMix: 30, defaultRoom: 60, defaultDamping: 45 },
-  hall: { duration: 2.8, decay: 2.2, defaultMix: 38, defaultRoom: 78, defaultDamping: 38 },
-  cathedral: { duration: 4.2, decay: 1.9, defaultMix: 46, defaultRoom: 92, defaultDamping: 28 },
-  stadium: { duration: 3.4, decay: 1.7, defaultMix: 44, defaultRoom: 95, defaultDamping: 32 },
+  off: { duration: 0.1, decay: 1, stereoSpread: 0, defaultMix: 0, defaultRoom: 0, defaultDamping: 50, defaultWet: 0 },
+  room: { duration: 0.45, decay: 3.1, stereoSpread: 0.55, defaultMix: 22, defaultRoom: 28, defaultDamping: 58, defaultWet: 34 },
+  studio: { duration: 0.65, decay: 3.4, stereoSpread: 0.65, defaultMix: 26, defaultRoom: 36, defaultDamping: 64, defaultWet: 36 },
+  bathroom: { duration: 0.85, decay: 2.2, stereoSpread: 0.78, defaultMix: 38, defaultRoom: 46, defaultDamping: 18, defaultWet: 48 },
+  plate: { duration: 1.4, decay: 2.6, stereoSpread: 0.85, defaultMix: 34, defaultRoom: 58, defaultDamping: 42, defaultWet: 45 },
+  hall: { duration: 2.2, decay: 2.2, stereoSpread: 0.92, defaultMix: 42, defaultRoom: 74, defaultDamping: 36, defaultWet: 55 },
+  cathedral: { duration: 3.4, decay: 1.85, stereoSpread: 0.96, defaultMix: 48, defaultRoom: 90, defaultDamping: 28, defaultWet: 62 },
+  stadium: { duration: 4.2, decay: 1.65, stereoSpread: 1.0, defaultMix: 52, defaultRoom: 98, defaultDamping: 30, defaultWet: 68 },
 };
 
+const STORAGE_KEY = "melodra_audio_lab_v1";
+
 /**
- * Rantai pemrosesan audio Web Audio API:
- * - BiquadFilterNode (subPunch 62Hz + bassBoost 95Hz + highshelf clarity)
- * - ConvolverNode procedural Impulse Response (8 preset Reverb termasuk Stadium)
- * - Dry/Wet GainNode mixer
- * - DynamicsCompressorNode limiter agar suara tidak pecah/clipping
- * - AnalyserNode (visualizer Radial Poster)
+ * Real-Time Singleton Web Audio Engine:
+ * sourceNode -> subPunchFilter (peaking 62Hz Q=1.2) -> bassBoostFilter (lowshelf 95Hz)
+ *   -> [PARALLEL: dryGain & convolverNode -> dampingFilter (lowpass 16kHz..1.8kHz) -> wetGain]
+ *   -> masterGain -> compressorLimiter (threshold -2, knee 6, ratio 12, attack 0.003, release 0.15)
+ *   -> analyser -> audioCtx.destination
  */
 class WebAudioEnhancer {
   private ctx: AudioContext | null = null;
@@ -61,6 +62,7 @@ class WebAudioEnhancer {
   private dampFilter: BiquadFilterNode | null = null;
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
+  private masterGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private analyser: AnalyserNode | null = null;
   private recordDest: MediaStreamAudioDestinationNode | null = null;
@@ -68,17 +70,51 @@ class WebAudioEnhancer {
   private freqBuffer: Uint8Array<ArrayBuffer> | null = null;
   private mode: EnhancementMode = "flat";
   private lab: AudioLabSettings = { ...DEFAULT_AUDIO_LAB };
+  private irDebounceTimer: number | null = null;
   private disabledForCors = false;
 
-  private buildImpulseResponse(ctx: AudioContext, durationSec: number, decay: number): AudioBuffer {
+  constructor() {
+    this.lab = this.loadSavedLab();
+  }
+
+  private loadSavedLab(): AudioLabSettings {
+    if (typeof localStorage === "undefined") return { ...DEFAULT_AUDIO_LAB };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        return { ...DEFAULT_AUDIO_LAB, ...JSON.parse(raw) };
+      }
+    } catch {
+      // ignore
+    }
+    return { ...DEFAULT_AUDIO_LAB };
+  }
+
+  private buildImpulseResponse(
+    ctx: AudioContext,
+    durationSec: number,
+    decay: number,
+    stereoSpread = 0.85
+  ): AudioBuffer {
     const rate = ctx.sampleRate;
-    const length = Math.max(1, Math.floor(rate * Math.max(0.15, Math.min(5, durationSec))));
+    const clampedDur = Math.max(0.3, Math.min(4.8, durationSec));
+    const length = Math.max(1, Math.floor(rate * clampedDur));
     const impulse = ctx.createBuffer(2, length, rate);
+
     for (let ch = 0; ch < 2; ch++) {
       const channel = impulse.getChannelData(ch);
+      // Slight per-channel pre-delay offset for authentic stereo width (especially Stadium/Hall)
+      const offsetSamples = ch === 1 ? Math.floor(rate * 0.004 * stereoSpread) : 0;
       for (let i = 0; i < length; i++) {
-        const env = Math.pow(1 - i / length, decay);
-        channel[i] = (Math.random() * 2 - 1) * env;
+        if (i < offsetSamples) {
+          channel[i] = 0;
+          continue;
+        }
+        const t = (i - offsetSamples) / Math.max(1, length - offsetSamples);
+        const env = Math.pow(1 - t, decay);
+        // Subtle early reflections burst during first 45ms
+        const earlyBoost = i < rate * 0.045 && i % 420 < 24 ? 1.35 : 1;
+        channel[i] = (Math.random() * 2 - 1) * env * earlyBoost;
       }
     }
     return impulse;
@@ -104,27 +140,38 @@ class WebAudioEnhancer {
       const ctx = new AudioCtx();
       const source = ctx.createMediaElementSource(audioEl);
 
+      // Sub Punch: peaking 62Hz Q=1.2
       const sub = ctx.createBiquadFilter();
-      sub.type = "lowshelf";
+      sub.type = "peaking";
       sub.frequency.value = 62;
+      sub.Q.value = 1.2;
       sub.gain.value = 0;
 
+      // Bass Boost: lowshelf 95Hz
       const bass = ctx.createBiquadFilter();
       bass.type = "lowshelf";
       bass.frequency.value = 95;
       bass.gain.value = 0;
 
+      // Optional enhancement clarity shelf
       const treble = ctx.createBiquadFilter();
       treble.type = "highshelf";
       treble.frequency.value = 6500;
       treble.gain.value = 0;
 
+      // Parallel Reverb Convolver + Damping Lowpass
       const convolver = ctx.createConvolver();
-      convolver.buffer = this.buildImpulseResponse(ctx, 1.2, 2.5);
+      const initialPreset = REVERB_PRESET_PARAMS[this.lab.reverbPreset] || REVERB_PRESET_PARAMS.room;
+      convolver.buffer = this.buildImpulseResponse(
+        ctx,
+        Math.max(0.3, initialPreset.duration),
+        initialPreset.decay,
+        initialPreset.stereoSpread || 0.85
+      );
 
       const dampFilter = ctx.createBiquadFilter();
       dampFilter.type = "lowpass";
-      dampFilter.frequency.value = 4800;
+      dampFilter.frequency.value = 6500;
 
       const dryGain = ctx.createGain();
       dryGain.gain.value = 1;
@@ -132,12 +179,16 @@ class WebAudioEnhancer {
       const wetGain = ctx.createGain();
       wetGain.gain.value = 0;
 
+      const masterGain = ctx.createGain();
+      masterGain.gain.value = 0.96;
+
+      // Anti-clipping Limiter at end of signal chain
       const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -14;
-      compressor.knee.value = 20;
-      compressor.ratio.value = 3.2;
-      compressor.attack.value = 0.01;
-      compressor.release.value = 0.16;
+      compressor.threshold.value = -2;
+      compressor.knee.value = 6;
+      compressor.ratio.value = 12;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.15;
 
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 128;
@@ -149,14 +200,15 @@ class WebAudioEnhancer {
 
       // Dry path
       treble.connect(dryGain);
-      dryGain.connect(compressor);
+      dryGain.connect(masterGain);
 
       // Wet reverb path
       treble.connect(convolver);
       convolver.connect(dampFilter);
       dampFilter.connect(wetGain);
-      wetGain.connect(compressor);
+      wetGain.connect(masterGain);
 
+      masterGain.connect(compressor);
       compressor.connect(analyser);
       analyser.connect(ctx.destination);
 
@@ -169,12 +221,13 @@ class WebAudioEnhancer {
       this.dampFilter = dampFilter;
       this.dryGain = dryGain;
       this.wetGain = wetGain;
+      this.masterGain = masterGain;
       this.compressor = compressor;
       this.analyser = analyser;
       this.attachedEl = audioEl;
       this.freqBuffer = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
       this.applyMode(this.mode);
-      this.applyLab(this.lab);
+      this.applyLab(this.lab, false);
     } catch {
       this.disabledForCors = true;
     }
@@ -198,9 +251,19 @@ class WebAudioEnhancer {
   setAudioLab(next: Partial<AudioLabSettings>): AudioLabSettings {
     this.lab = { ...this.lab, ...next };
     this.resume();
-    this.applyLab(this.lab, next.reverbPreset !== undefined || next.roomSize !== undefined);
+
+    const shouldRebuildIr = next.reverbPreset !== undefined || next.roomSize !== undefined;
+    this.applyLab(this.lab, false);
+
+    if (shouldRebuildIr) {
+      if (this.irDebounceTimer) window.clearTimeout(this.irDebounceTimer);
+      this.irDebounceTimer = window.setTimeout(() => {
+        this.rebuildConvolverBuffer(this.lab);
+      }, next.reverbPreset !== undefined ? 0 : 120);
+    }
+
     try {
-      localStorage.setItem("melodra_audio_lab_v1", JSON.stringify(this.lab));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.lab));
     } catch {
       // ignore
     }
@@ -208,66 +271,58 @@ class WebAudioEnhancer {
   }
 
   getAudioLab(): AudioLabSettings {
-    try {
-      const raw = localStorage.getItem("melodra_audio_lab_v1");
-      if (raw) {
-        this.lab = { ...DEFAULT_AUDIO_LAB, ...JSON.parse(raw) };
-      }
-    } catch {
-      // ignore
-    }
     return this.lab;
   }
 
   private applyMode(mode: EnhancementMode): void {
-    if (!this.trebleNode || !this.compressor || !this.ctx) return;
+    if (!this.trebleNode || !this.ctx) return;
     const now = this.ctx.currentTime;
-    if (mode === "hi_res") {
-      this.trebleNode.gain.setTargetAtTime(3.6, now, 0.08);
-      this.compressor.ratio.setTargetAtTime(3.0, now, 0.08);
-    } else if (mode === "cd") {
-      this.trebleNode.gain.setTargetAtTime(2.0, now, 0.08);
-      this.compressor.ratio.setTargetAtTime(2.4, now, 0.08);
-    } else {
-      this.trebleNode.gain.setTargetAtTime(0, now, 0.08);
-      this.compressor.ratio.setTargetAtTime(1.8, now, 0.08);
-    }
+    const targetGain = mode === "hi_res" ? 3.2 : mode === "cd" ? 1.8 : 0;
+    this.trebleNode.gain.setTargetAtTime(targetGain, now, 0.04);
   }
 
-  private applyLab(settings: AudioLabSettings, rebuildIr = false): void {
+  private rebuildConvolverBuffer(settings: AudioLabSettings): void {
+    if (!this.ctx || !this.convolver || settings.reverbPreset === "off") return;
+    const preset = REVERB_PRESET_PARAMS[settings.reverbPreset];
+    const roomScale = 0.55 + (Math.max(0, Math.min(100, settings.roomSize)) / 100) * 0.9;
+    this.convolver.buffer = this.buildImpulseResponse(
+      this.ctx,
+      preset.duration * roomScale,
+      preset.decay,
+      preset.stereoSpread
+    );
+  }
+
+  private applyLab(settings: AudioLabSettings, rebuildIr: boolean): void {
     if (!this.ctx || !this.bassNode || !this.subNode || !this.dryGain || !this.wetGain || !this.dampFilter) {
       return;
     }
     const now = this.ctx.currentTime;
-    this.bassNode.gain.setTargetAtTime(Math.max(0, Math.min(12, settings.bassBoost)), now, 0.06);
-    this.subNode.gain.setTargetAtTime(Math.max(0, Math.min(12, settings.subPunch)), now, 0.06);
+    this.bassNode.gain.setTargetAtTime(Math.max(0, Math.min(12, settings.bassBoost)), now, 0.04);
+    this.subNode.gain.setTargetAtTime(Math.max(0, Math.min(12, settings.subPunch)), now, 0.04);
 
-    const cutoffHz = 9500 - (Math.max(0, Math.min(100, settings.damping)) / 100) * 7200;
-    this.dampFilter.frequency.setTargetAtTime(cutoffHz, now, 0.06);
+    // Damping lowpass: 0% -> 16000Hz (bright), 100% -> 1800Hz (warm/soft)
+    const dampPct = Math.max(0, Math.min(100, settings.damping)) / 100;
+    const cutoffHz = 16000 - dampPct * (16000 - 1800);
+    this.dampFilter.frequency.setTargetAtTime(cutoffHz, now, 0.04);
 
     if (settings.reverbPreset === "off") {
-      this.dryGain.gain.setTargetAtTime(1, now, 0.06);
-      this.wetGain.gain.setTargetAtTime(0, now, 0.06);
+      this.dryGain.gain.setTargetAtTime(1, now, 0.04);
+      this.wetGain.gain.setTargetAtTime(0, now, 0.04);
       return;
     }
 
-    if (rebuildIr && this.convolver) {
-      const preset = REVERB_PRESET_PARAMS[settings.reverbPreset];
-      const roomScale = 0.45 + (settings.roomSize / 100) * 0.95;
-      this.convolver.buffer = this.buildImpulseResponse(
-        this.ctx,
-        preset.duration * roomScale,
-        preset.decay
-      );
+    if (rebuildIr) {
+      this.rebuildConvolverBuffer(settings);
     }
 
     const mixRatio = Math.max(0, Math.min(1, settings.mix / 100));
-    const wetBoost = Math.max(0, Math.min(1, settings.wet / 100));
-    const finalWet = mixRatio * wetBoost * 1.1;
-    const finalDry = Math.max(0.45, 1 - mixRatio * 0.35);
+    const wetRatio = Math.max(0, Math.min(1, settings.wet / 100));
+    const targetDry = Math.max(0.35, 1 - mixRatio * 0.55);
+    const targetWet = mixRatio * wetRatio * 1.35;
 
-    this.dryGain.gain.setTargetAtTime(finalDry, now, 0.06);
-    this.wetGain.gain.setTargetAtTime(finalWet, now, 0.06);
+    this.dryGain.gain.setTargetAtTime(targetDry, now, 0.04);
+    this.wetGain.gain.setTargetAtTime(targetWet, now, 0.04);
   }
 
   async getRecordingAudioStream(audioEl: HTMLAudioElement): Promise<MediaStream | null> {
@@ -321,6 +376,7 @@ class WebAudioEnhancer {
 
   dispose(): void {
     try {
+      if (this.irDebounceTimer) window.clearTimeout(this.irDebounceTimer);
       this.source?.disconnect();
       void this.ctx?.close();
     } catch {
