@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Compass, Disc3, Headphones, Radio, Settings, User, X } from "lucide-react";
+import { Compass, Disc3, Radio, Settings, User, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useInstallPrompt } from "../../context/InstallContext";
 import { useMelodra } from "../../store/useMelodraStore";
@@ -28,7 +28,6 @@ export const ProfileAvatarMenu: React.FC = () => {
     { path: "/discover", label: isId ? "Rekomendasi" : "Discover", Icon: Compass },
     { path: "/listen-together", label: "Listen Together", Icon: Radio },
     { path: "/wrapped", label: "Wrapped 2026", Icon: Disc3 },
-    { path: "/settings/audio-lab", label: "Audio Lab", Icon: Headphones },
     { path: "/settings", label: isId ? "Pengaturan" : "Settings", Icon: Settings },
   ];
 

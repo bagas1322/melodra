@@ -6,6 +6,7 @@ import { FORMAT_DURATION } from "../data/constants";
 import { useAutoScrollLyrics } from "../hooks/useAutoScrollLyrics";
 import { fetchVideoStream } from "../services/api";
 import { audioEngine } from "../services/audioEngine";
+import { youtubeIframeEngine } from "../services/youtubeIframeEngine";
 import { useMelodra } from "../store/useMelodraStore";
 import { DesktopPlayerLayout } from "../types/music";
 import {
@@ -36,6 +37,7 @@ type MediaMode = "cover" | "lyrics" | "video";
 export const NowPlayingPage: React.FC = () => {
   const navigate = useNavigate();
   const {
+    activeEngine,
     currentTrack,
     isPlaying,
     isLoadingStream,
@@ -142,16 +144,38 @@ export const NowPlayingPage: React.FC = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
 
+  // Single-source-of-truth high-precision playback clock for synced lyrics (60fps rAF)
+  const [syncTime, setSyncTime] = useState<number>(currentTime);
+  useEffect(() => {
+    setSyncTime(currentTime);
+  }, [currentTime, currentTrack?.id]);
+
+  useEffect(() => {
+    if (!isPlaying || !lyrics?.synced) return;
+    let raf = 0;
+    const tick = () => {
+      const live =
+        activeEngine === "iframe"
+          ? youtubeIframeEngine.getCurrentTime()
+          : audioEngine.element.currentTime;
+      if (Number.isFinite(live) && live >= 0) {
+        setSyncTime(live);
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeEngine, isPlaying, lyrics?.synced]);
+
   const activeLyricIndex = useMemo(() => {
     if (!lyrics?.synced || lyrics.lines.length === 0) return -1;
-    const t = Number(currentTime) || 0;
+    const t = Number(syncTime) || 0;
     for (let i = lyrics.lines.length - 1; i >= 0; i--) {
       const lineTime = Number(lyrics.lines[i].time) || 0;
-      if (t >= lineTime - 0.15) return i;
+      if (t >= lineTime) return i;
     }
-    // Default highlight to line 0 so lyrics never look entirely dim before the first timestamp
     return 0;
-  }, [lyrics, currentTime]);
+  }, [lyrics, syncTime]);
 
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
@@ -307,9 +331,9 @@ export const NowPlayingPage: React.FC = () => {
               : duration > 0
                 ? Math.min(duration, line.time + 5.5)
                 : line.time + 4.8;
-          // Slightly slower, natural vocal-paced duration so wipe fill never races ahead of singing
-          const lineDur = Math.max(1.8, Math.min(18, (nextLineTime - line.time) * 1.15));
-          const elapsedInLine = Math.max(0, Math.min(lineDur, currentTime - line.time));
+          // Exact timestamp delta (zero artificial multiplier or offset)
+          const lineDur = Math.max(0.25, nextLineTime - line.time);
+          const elapsedInLine = Math.max(0, Math.min(lineDur, syncTime - line.time));
           const isInstrumentalGap =
             lyrics.synced &&
             isActive &&
