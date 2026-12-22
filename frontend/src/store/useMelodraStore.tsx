@@ -158,8 +158,22 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const lastRecordedTrackIdRef = useRef<string | null>(null);
   const listenedSecondsRef = useRef(0);
   const currentTrackRef = useRef<Track | null>(null);
+  const queueRef = useRef<Track[]>([]);
+  const repeatRef = useRef<RepeatMode>("off");
+  const shuffleRef = useRef(false);
+  const autoplayRef = useRef(true);
+  const sleepTimerRef = useRef<SleepTimerState>({ mode: "off", endsAt: null });
+  const shouldAutoPlayRef = useRef(false);
+  const autoSkipCountRef = useRef(0);
+  const playNextRef = useRef<() => void>(() => {});
   const cappedEndTrackIdRef = useRef<string | null>(null);
+
   currentTrackRef.current = currentTrack;
+  queueRef.current = queue;
+  repeatRef.current = repeat;
+  shuffleRef.current = shuffle;
+  autoplayRef.current = settings.autoplay;
+  sleepTimerRef.current = sleepTimer;
 
   useEffect(() => {
     cappedEndTrackIdRef.current = null;
@@ -542,38 +556,52 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const playNext = useCallback(() => {
-    if (!currentTrack && queue.length > 0) {
-      void loadAndPlay(queue[0]);
+    shouldAutoPlayRef.current = true;
+    const activeQueue = queueRef.current;
+    const activeTrack = currentTrackRef.current;
+    const activeRepeat = repeatRef.current;
+    const activeShuffle = shuffleRef.current;
+
+    if (!activeTrack && activeQueue.length > 0) {
+      void loadAndPlay(activeQueue[0]);
       return;
     }
-    if (queue.length === 0) return;
+    if (activeQueue.length === 0) return;
 
-    if (repeat === "one" && currentTrack) {
-      audioEngine.seek(0);
-      void audioEngine.play();
+    if (activeRepeat === "one" && activeTrack) {
+      if (activePlaybackSourceRef.current === "iframe") {
+        youtubeIframeEngine.seek(0);
+        youtubeIframeEngine.play();
+      } else {
+        audioEngine.seek(0);
+        webAudioEnhancer.resume();
+        void audioEngine.play().catch(() => {});
+      }
       return;
     }
 
-    if (shuffle && queue.length > 1) {
-      const candidates = queue.filter((t) => t.id !== currentTrack?.id);
+    if (activeShuffle && activeQueue.length > 1) {
+      const candidates = activeQueue.filter((t) => t.id !== activeTrack?.id);
       const next = candidates[Math.floor(Math.random() * candidates.length)];
       if (next) void loadAndPlay(next);
       return;
     }
 
-    const idx = queue.findIndex((t) => t.id === currentTrack?.id);
+    const idx = activeQueue.findIndex((t) => t.id === activeTrack?.id);
     if (idx === -1) {
-      void loadAndPlay(queue[0]);
+      void loadAndPlay(activeQueue[0]);
       return;
     }
-    if (idx + 1 < queue.length) {
-      void loadAndPlay(queue[idx + 1]);
-    } else if (repeat === "all") {
-      void loadAndPlay(queue[0]);
+    if (idx + 1 < activeQueue.length) {
+      void loadAndPlay(activeQueue[idx + 1]);
+    } else if (activeRepeat === "all" || autoplayRef.current) {
+      void loadAndPlay(activeQueue[0]);
     } else {
+      shouldAutoPlayRef.current = false;
       setIsPlaying(false);
     }
-  }, [currentTrack, loadAndPlay, queue, repeat, shuffle]);
+  }, [loadAndPlay]);
+  playNextRef.current = playNext;
 
   const playPrev = useCallback(() => {
     const activeTime =
@@ -672,6 +700,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       },
       onPlay: () => {
         if (activePlaybackSourceRef.current !== "iframe") return;
+        autoSkipCountRef.current = 0;
         audioEngine.pause();
         setIsPlaying(true);
         audioEngine.setMediaPlaybackState("playing");
@@ -683,25 +712,39 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       },
       onEnded: () => {
         if (activePlaybackSourceRef.current !== "iframe") return;
-        if (sleepTimer.mode === "end-of-track") {
+        if (sleepTimerRef.current.mode === "end-of-track") {
+          shouldAutoPlayRef.current = false;
           setIsPlaying(false);
           setSleepTimerState({ mode: "off", endsAt: null });
           showToast(settings.language === "id" ? "Sleep timer selesai" : "Sleep timer finished");
           return;
         }
-        if (repeat === "one") {
+        if (repeatRef.current === "one") {
           youtubeIframeEngine.seek(0);
           youtubeIframeEngine.play();
           return;
         }
-        if (settings.autoplay) {
-          playNext();
+        if (autoplayRef.current || repeatRef.current === "all") {
+          playNextRef.current();
         } else {
+          shouldAutoPlayRef.current = false;
           setIsPlaying(false);
         }
       },
       onError: () => {
         if (activePlaybackSourceRef.current !== "iframe") return;
+        if (autoplayRef.current && autoSkipCountRef.current < 3 && queueRef.current.length > 1) {
+          autoSkipCountRef.current += 1;
+          showToast(
+            settings.language === "id"
+              ? `Lagu dilewati (${autoSkipCountRef.current}/3)...`
+              : `Skipping track (${autoSkipCountRef.current}/3)...`
+          );
+          playNextRef.current();
+          return;
+        }
+        autoSkipCountRef.current = 0;
+        shouldAutoPlayRef.current = false;
         setIsPlaying(false);
         setStreamError(
           settings.language === "id"
@@ -754,9 +797,21 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     const onPlay = () => {
       if (activePlaybackSourceRef.current !== "audio") return;
+      autoSkipCountRef.current = 0;
       youtubeIframeEngine.stop();
       setIsPlaying(true);
       audioEngine.setMediaPlaybackState("playing");
+    };
+    const onCanPlay = () => {
+      if (activePlaybackSourceRef.current !== "audio") return;
+      if (shouldAutoPlayRef.current && el.paused) {
+        webAudioEnhancer.resume();
+        void el.play().catch((err) => {
+          if (err?.name !== "AbortError") {
+            // ignore transient autoplay rejection
+          }
+        });
+      }
     };
     const onPause = () => {
       if (activePlaybackSourceRef.current !== "audio") return;
@@ -765,33 +820,47 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     const onEnded = () => {
       if (activePlaybackSourceRef.current !== "audio") return;
-      if (sleepTimer.mode === "end-of-track") {
+      if (sleepTimerRef.current.mode === "end-of-track") {
+        shouldAutoPlayRef.current = false;
         setIsPlaying(false);
         setSleepTimerState({ mode: "off", endsAt: null });
         showToast(settings.language === "id" ? "Sleep timer selesai" : "Sleep timer finished");
         return;
       }
-      if (repeat === "one") {
+      if (repeatRef.current === "one") {
         el.currentTime = 0;
-        void el.play();
+        webAudioEnhancer.resume();
+        void el.play().catch(() => {});
         return;
       }
-      if (settings.autoplay) {
-        playNext();
+      if (autoplayRef.current || repeatRef.current === "all") {
+        playNextRef.current();
       } else {
+        shouldAutoPlayRef.current = false;
         setIsPlaying(false);
+      }
+    };
+    const onError = () => {
+      if (activePlaybackSourceRef.current !== "audio") return;
+      if (autoplayRef.current && autoSkipCountRef.current < 3 && queueRef.current.length > 1) {
+        autoSkipCountRef.current += 1;
+        playNextRef.current();
       }
     };
 
     el.addEventListener("timeupdate", onTimeUpdate);
+    el.addEventListener("canplay", onCanPlay);
     el.addEventListener("play", onPlay);
     el.addEventListener("pause", onPause);
     el.addEventListener("ended", onEnded);
+    el.addEventListener("error", onError);
     return () => {
       el.removeEventListener("timeupdate", onTimeUpdate);
+      el.removeEventListener("canplay", onCanPlay);
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
       el.removeEventListener("ended", onEnded);
+      el.removeEventListener("error", onError);
     };
   }, [playNext, repeat, settings.autoplay, settings.language, showToast, sleepTimer.mode]);
 
