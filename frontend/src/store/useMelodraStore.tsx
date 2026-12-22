@@ -158,6 +158,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const lastRecordedTrackIdRef = useRef<string | null>(null);
   const listenedSecondsRef = useRef(0);
   const currentTrackRef = useRef<Track | null>(null);
+  const lyricsRef = useRef<LyricsPayload | null>(null);
   const queueRef = useRef<Track[]>([]);
   const repeatRef = useRef<RepeatMode>("off");
   const shuffleRef = useRef(false);
@@ -169,6 +170,7 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const cappedEndTrackIdRef = useRef<string | null>(null);
 
   currentTrackRef.current = currentTrack;
+  lyricsRef.current = lyrics;
   queueRef.current = queue;
   repeatRef.current = repeat;
   shuffleRef.current = shuffle;
@@ -185,9 +187,19 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
    */
   const resolveSafeDuration = useCallback((reported: number, catalogDuration: number): number => {
     const rep = Number.isFinite(reported) && reported > 0 ? reported : 0;
-    const cat = Number.isFinite(catalogDuration) && catalogDuration > 0 ? catalogDuration : 0;
-    if (cat > 0 && rep > cat + 12) return cat;
+    const lyr = lyricsRef.current;
+    const lyrEnd =
+      lyr?.synced && lyr.lines.length > 0
+        ? Math.max(0, Number(lyr.lines[lyr.lines.length - 1].time || 0) + 12)
+        : 0;
+    const cat =
+      Number.isFinite(catalogDuration) && catalogDuration > 0
+        ? catalogDuration
+        : lyrEnd;
+    // Detect exact Safari/iOS 2x VBR duration doubling or padded/silent-tail streams
+    if (cat > 0 && rep > cat + 10) return cat;
     if (cat > 0 && rep > cat * 1.15) return cat;
+    if (lyrEnd > 40 && rep > lyrEnd + 35) return lyrEnd;
     return rep || cat;
   }, []);
 
@@ -348,7 +360,18 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       fetchLyrics(track)
         .then((res) => {
-          if (playRequestIdRef.current === reqId) setLyrics(res);
+          if (playRequestIdRef.current !== reqId) return;
+          setLyrics(res);
+          lyricsRef.current = res;
+          if (res.synced && res.lines.length > 0) {
+            const lyrEnd = Number(res.lines[res.lines.length - 1].time || 0) + 12;
+            setDuration((prev) => {
+              if (lyrEnd > 40 && prev > lyrEnd + 35) {
+                return track.duration > 0 && track.duration <= lyrEnd + 20 ? track.duration : lyrEnd;
+              }
+              return prev;
+            });
+          }
         })
         .catch(() => {
           if (playRequestIdRef.current === reqId) setLyrics({ synced: false, lines: [], plain: "" });
@@ -358,8 +381,11 @@ export const MelodraProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
 
       const markPlaying = (fallbackDuration?: number) => {
-        if (fallbackDuration && !track.duration) {
-          setDuration(fallbackDuration);
+        if (fallbackDuration && fallbackDuration > 0) {
+          const safe = resolveSafeDuration(fallbackDuration, track.duration || 0);
+          if (safe > 0 && (!track.duration || track.duration <= 0)) {
+            setDuration(safe);
+          }
         }
         setIsPlaying(true);
         if (shouldRecord && lastRecordedTrackIdRef.current !== `${track.id}-${Date.now()}`) {
