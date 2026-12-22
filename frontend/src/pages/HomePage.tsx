@@ -599,7 +599,13 @@ export const HomePage: React.FC = () => {
                   key={pl.id}
                   type="button"
                   whileTap={{ scale: 0.97 }}
-                  onClick={() => navigate(`/playlist/${encodeURIComponent(pl.id)}`)}
+                  onClick={() => {
+                    if (pl.id.startsWith("artist:")) {
+                      navigate(`/artist/${encodeURIComponent(pl.id.replace("artist:", ""))}`);
+                      return;
+                    }
+                    navigate(`/playlist/${encodeURIComponent(pl.id)}`);
+                  }}
                   className="w-[172px] sm:w-[188px] shrink-0 text-left rounded-2xl p-3 flex flex-col gap-3 cursor-pointer group transition-transform hover:-translate-y-0.5"
                   style={{ backgroundColor: bg, color: "#111113" }}
                 >

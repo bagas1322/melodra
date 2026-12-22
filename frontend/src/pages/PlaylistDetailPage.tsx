@@ -77,19 +77,43 @@ export const PlaylistDetailPage: React.FC = () => {
 
   useEffect(() => {
     setOfflineMeta(id ? getOfflinePlaylistMeta(id) : null);
-    if (customPlaylist || !id) {
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    // Redirect artist radio playlists cleanly to the official Artist page
+    const decodedId = decodeURIComponent(id);
+    if (decodedId.startsWith("artist:")) {
+      navigate(`/artist/${encodeURIComponent(decodedId.replace("artist:", ""))}`, { replace: true });
+      return;
+    }
+    if (customPlaylist) {
       setLoading(false);
       return;
     }
     setLoading(true);
     setError(null);
-    fetchPlaylistDetail(id)
+    fetchPlaylistDetail(decodedId)
       .then(setPublicDetail)
-      .catch(() =>
-        setError(isId ? "Detail playlist belum bisa dimuat." : "Could not load playlist details.")
-      )
+      .catch(() => {
+        // Fall back to saved local tracks if user already saved this playlist
+        if (storedPlaylist && storedPlaylist.tracks.length > 0) {
+          setPublicDetail({
+            id: storedPlaylist.id,
+            title: storedPlaylist.name,
+            creator: "Melodra",
+            description: storedPlaylist.description || "",
+            cover: storedPlaylist.coverDataUrl || storedPlaylist.tracks[0]?.cover || "",
+            trackCount: storedPlaylist.tracks.length,
+            tracks: storedPlaylist.tracks,
+          });
+          setError(null);
+        } else {
+          setError(isId ? "Detail playlist belum bisa dimuat." : "Could not load playlist details.");
+        }
+      })
       .finally(() => setLoading(false));
-  }, [id, customPlaylist, isId]);
+  }, [id, customPlaylist, storedPlaylist, navigate, isId]);
 
   const openEditor = () => {
     if (!customPlaylist) return;

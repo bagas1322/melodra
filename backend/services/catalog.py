@@ -243,7 +243,23 @@ async def get_album_detail(album_id: str) -> dict[str, Any] | None:
 
 
 async def get_playlist_detail(playlist_id: str) -> dict[str, Any] | None:
-    clean_id = playlist_id.replace("dz_pl_", "").strip()
+    raw_id = playlist_id.strip()
+    if raw_id.startswith("artist:"):
+        artist_id = raw_id.replace("artist:", "", 1).strip()
+        artist = await get_artist_detail(artist_id)
+        if not artist:
+            return None
+        return {
+            "id": raw_id,
+            "title": f"{artist['name']} — Artist Radio",
+            "creator": "YouTube Music · Official Artist",
+            "description": f"Lagu terpopuler dari {artist['name']}.",
+            "cover": artist.get("picture") or "",
+            "trackCount": len(artist.get("topTracks") or []),
+            "tracks": artist.get("topTracks") or [],
+        }
+
+    clean_id = raw_id.replace("dz_pl_", "").strip()
     key = make_key("playlist_detail", clean_id)
     cached = _catalog_cache.get(key)
     if cached is not None:
