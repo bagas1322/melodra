@@ -326,16 +326,30 @@ function pickBestSearchCandidate<
       else score -= 90;
     }
 
+    const channelNorm = cleanMatchText(rawChannel);
+    const artistNorm = cleanMatchText(expectedArtist);
+    const isTopic =
+      channel.includes("- topic") || channel.endsWith("topic") || channel.includes(" - topic");
+    const isVevo = channel.includes("vevo");
+    const isExactArtistChannel =
+      Boolean(artistNorm) &&
+      (channelNorm === artistNorm || channelNorm.startsWith(`${artistNorm} `));
+
+    if (isTopic || isVevo || isExactArtistChannel) {
+      // Strongly prefer genuine Topic / VEVO / Artist uploads over bait re-uploaders
+      score += 220;
+    } else if (channelNorm && artistNorm) {
+      // Penalize random third-party channels claiming "Official Audio"
+      score -= 110;
+    }
+
     for (const kw of BAD_RESULT_KEYWORDS) {
       if (title.includes(kw) && !expLower.includes(kw)) {
         score -= kw === "live" || kw === "cover" ? 40 : 90;
       }
     }
     if (title.includes("official audio") || title.includes("lyric")) {
-      score += 24;
-    }
-    if (channel.includes("- topic") || channel.endsWith("topic") || channel.includes("vevo")) {
-      score += 48;
+      score += isTopic || isVevo || isExactArtistChannel ? 24 : -25;
     }
 
     // Strict duration validation: <= 4s gets top score, > 12-15s penalized heavily.

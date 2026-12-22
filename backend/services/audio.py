@@ -135,12 +135,25 @@ def _score_candidate(
             else:
                 score -= 90.0
 
+    # Strongly prioritize genuine Topic / VEVO / Artist uploads over random bait re-uploaders
+    channel_norm = _clean_match_text(raw_channel)
+    artist_norm = _clean_match_text(expected_artist)
+    is_topic = channel.endswith("- topic") or channel.endswith("topic") or " - topic" in channel
+    is_vevo = "vevo" in channel
+    is_exact_artist_channel = bool(artist_norm) and (
+        channel_norm == artist_norm or channel_norm.startswith(f"{artist_norm} ")
+    )
+    if is_topic or is_vevo or is_exact_artist_channel:
+        score += 220.0
+    elif channel_norm and artist_norm:
+        score -= 110.0
+
     # Penalize compilations/loops/slowed/karaoke unless the requested song title contains them.
     for word in _BAD_TITLE_WORDS:
         if word in title and word not in exp_lower:
             score -= 90.0
-    if "official audio" in title or "official lyric" in title or "topic" in channel:
-        score += 22.0
+    if "official audio" in title or "official lyric" in title:
+        score += 22.0 if (is_topic or is_vevo or is_exact_artist_channel) else -25.0
     if "live" in title and "live" not in exp_lower:
         score -= 40.0
     if "cover" in title and "cover" not in exp_lower:
