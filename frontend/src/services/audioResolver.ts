@@ -264,7 +264,7 @@ function pickBestSearchCandidate<
   const expTitleKw = matchKeywords(expectedTitle);
   const expArtistKw = matchKeywords(expectedArtist);
 
-  // Hard duration tolerance pre-filter: strict <= 12s, fallback <= 20s, never allow > 600s without ref
+  // Hard duration tolerance pre-filter: strict <= 12s, max <= 15s
   let pool = items;
   if (expectedDuration > 30) {
     const strict = items.filter((it) => {
@@ -276,12 +276,11 @@ function pickBestSearchCandidate<
     } else {
       const relaxed = items.filter((it) => {
         const d = Number(it.duration || 0);
-        return d > 0 && Math.abs(d - expectedDuration) <= 20;
+        return d > 0 && Math.abs(d - expectedDuration) <= 15;
       });
       if (relaxed.length > 0) {
         pool = relaxed;
       } else {
-        // Never select wildly wrong durations (> 20s off)
         return undefined;
       }
     }
@@ -292,6 +291,36 @@ function pickBestSearchCandidate<
     });
     if (pool.length === 0) return undefined;
   }
+
+  // Hard title & artist gate: reject unrelated songs even if duration matches
+  pool = pool.filter((item) => {
+    const rawTitle = String(item.title || "");
+    const rawChannel = String(item.uploaderName || item.author || "");
+    const channelLower = rawChannel.toLowerCase();
+    const isOfficialChannel =
+      channelLower.includes("- topic") ||
+      channelLower.endsWith("topic") ||
+      channelLower.includes("vevo");
+
+    if (expTitleKw.size > 0) {
+      const candKw = matchKeywords(rawTitle);
+      let hits = 0;
+      expTitleKw.forEach((kw) => {
+        if (candKw.has(kw)) hits += 1;
+      });
+      if (hits / expTitleKw.size < 0.5) return false;
+    }
+    if (expArtistKw.size > 0 && !isOfficialChannel) {
+      const combinedKw = matchKeywords(`${rawTitle} ${rawChannel}`);
+      let artistHits = 0;
+      expArtistKw.forEach((kw) => {
+        if (combinedKw.has(kw)) artistHits += 1;
+      });
+      if (artistHits === 0) return false;
+    }
+    return true;
+  });
+  if (pool.length === 0) return undefined;
 
   const scored = pool.map((item) => {
     const rawTitle = String(item.title || "");
@@ -552,7 +581,7 @@ export async function resolveAudioSource(
 
     const cleanTitle = track.title.replace(NOISE_RE, " ").trim() || track.title.trim();
     const cleanArtist = track.artist.replace(NOISE_RE, " ").trim() || track.artist.trim();
-    const query = `"${cleanArtist} ${cleanTitle} official audio"`.trim();
+    const query = `"${cleanArtist} - ${cleanTitle} official audio"`.trim();
 
     // Tier 1: Same-origin Vercel Serverless CORS proxy (/api/stream?v=...)
     const tryProxyUrl = async (videoId: string, directUrl?: string): Promise<string | null> => {

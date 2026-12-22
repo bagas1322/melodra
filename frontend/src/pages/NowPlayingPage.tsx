@@ -516,10 +516,9 @@ export const NowPlayingPage: React.FC = () => {
                         fontFamily: "'DM Sans', system-ui, sans-serif",
                         color: isLightSurface ? "#111110" : "#FFFFFF",
                         opacity: opacityVal,
-                        filter: blurPx > 0 ? `blur(${blurPx}px)` : "blur(0px)",
                         transform: `translate3d(0,0,0) scale(${scaleVal})`,
                         transition:
-                          "opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), filter 360ms cubic-bezier(0.22, 1, 0.36, 1), transform 360ms cubic-bezier(0.22, 1, 0.36, 1)",
+                          "opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 300ms cubic-bezier(0.22, 1, 0.36, 1)",
                       }
                 }
               >

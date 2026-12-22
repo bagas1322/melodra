@@ -866,20 +866,17 @@ input[type="range"].melodra-range::-moz-range-thumb {
 /* ============================================================================
    60fps Butter-Smooth Soft-Edge Karaoke Lyric Fill (GPU-accelerated)
    ============================================================================ */
-/* Fluid Apple Music-style active lyric highlight: instant beat lock + silky spring settle */
+/* Smooth 60fps GPU-only active lyric highlight (transform + opacity, zero heavy blur transition) */
 .lyric-fill-active {
   color: var(--lyric-active, #ffffff) !important;
   background-image: none;
   -webkit-background-clip: border-box;
   background-clip: border-box;
   opacity: 1 !important;
-  transform: translate3d(0, -1.5px, 0) scale(1.032);
-  text-shadow: 0 0 22px rgba(255, 255, 255, 0.18);
+  transform: translate3d(0, 0, 0) scale(1.02);
   transition:
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    text-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }
 

@@ -48,7 +48,7 @@ export function useAutoScrollLyrics(
       if (containerRect.height <= 0) return;
 
       const relativeTop = elRect.top - containerRect.top + container.scrollTop;
-      const targetTop = relativeTop - containerRect.height * 0.32 + elRect.height / 2;
+      const targetTop = relativeTop - containerRect.height * 0.34 + elRect.height / 2;
 
       isAutoScrollingRef.current = true;
       if (autoScrollFlagTimerRef.current) window.clearTimeout(autoScrollFlagTimerRef.current);
@@ -86,7 +86,7 @@ export function useAutoScrollLyrics(
       setUserScrolling(false);
       userScrollingRef.current = false;
       scrollToActiveLine("smooth");
-    }, 3500);
+    }, 2500);
   }, [enabled, scrollToActiveLine]);
 
   // Auto-follow whenever activeIndex changes OR when lyrics become visible/enabled
