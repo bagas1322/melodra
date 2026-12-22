@@ -508,6 +508,27 @@ export async function resolveAudioSource(
     const cleanArtist = track.artist.replace(NOISE_RE, " ").trim() || track.artist.trim();
     const query = `"${cleanTitle}" "${cleanArtist}" official audio`.trim();
 
+    // Tier 1: Same-origin Vercel Serverless CORS proxy (/api/stream?v=...)
+    const tryProxyUrl = async (videoId: string, directUrl?: string): Promise<string | null> => {
+      const proxyPath = directUrl
+        ? `/api/stream?url=${encodeURIComponent(directUrl)}`
+        : `/api/stream?v=${encodeURIComponent(videoId)}`;
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 3200);
+      try {
+        const probe = await fetch(proxyPath, { method: "HEAD", signal: ctrl.signal });
+        const ct = probe.headers.get("content-type") || "";
+        if (probe.ok && !ct.includes("text/html")) {
+          return proxyPath;
+        }
+      } catch {
+        // Not running on Vercel / proxy unavailable — fall through to Tier 2 direct race
+      } finally {
+        window.clearTimeout(timer);
+      }
+      return null;
+    };
+
     const piped = await resolveViaPiped(
       query,
       quality,
@@ -517,8 +538,13 @@ export async function resolveAudioSource(
       cleanArtist
     );
     if (piped.resolved) {
-      setInCache(cacheKey, piped.resolved);
-      return piped.resolved;
+      // Prefer routing through Tier 1 proxy when available so CORS / Audio Lab / Video Export always work
+      const proxied = await tryProxyUrl(piped.resolved.videoId, piped.resolved.streamUrl);
+      const finalSource: ResolvedAudioSource = proxied
+        ? { ...piped.resolved, streamUrl: proxied }
+        : piped.resolved;
+      setInCache(cacheKey, finalSource);
+      return finalSource;
     }
 
     const invidious = await resolveViaInvidious(
@@ -531,12 +557,31 @@ export async function resolveAudioSource(
       cleanArtist
     );
     if (invidious.resolved) {
-      setInCache(cacheKey, invidious.resolved);
-      return invidious.resolved;
+      const proxied = await tryProxyUrl(invidious.resolved.videoId, invidious.resolved.streamUrl);
+      const finalSource: ResolvedAudioSource = proxied
+        ? { ...invidious.resolved, streamUrl: proxied }
+        : invidious.resolved;
+      setInCache(cacheKey, finalSource);
+      return finalSource;
     }
 
     const fallbackVideoId = invidious.videoId || piped.videoId;
     if (fallbackVideoId) {
+      // Try Tier 1 server-side race for this videoId before surrendering to Tier 3 YouTube IFrame
+      const proxiedById = await tryProxyUrl(fallbackVideoId);
+      if (proxiedById) {
+        const proxyResolved: ResolvedAudioSource = {
+          mode: "stream",
+          videoId: fallbackVideoId,
+          streamUrl: proxiedById,
+          mime: "audio/mp4",
+          duration: track.duration || 0,
+          source: "piped",
+        };
+        setInCache(cacheKey, proxyResolved);
+        return proxyResolved;
+      }
+
       const iframeFallback: ResolvedAudioSource = {
         mode: "iframe",
         videoId: fallbackVideoId,
