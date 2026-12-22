@@ -75,7 +75,8 @@ export const HomePage: React.FC = () => {
     // Fetch a larger pool (30 — matches API max) and shuffle dynamically so every refresh feels fresh
     fetchCharts(region, 30)
       .then((res) => {
-        const pool = [...res];
+        // Hide abnormal long tracks (> 600s) from Trending pool
+        const pool = res.filter((t) => !t.duration || t.duration <= 600);
         for (let i = pool.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [pool[i], pool[j]] = [pool[j], pool[i]];

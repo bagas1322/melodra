@@ -189,6 +189,7 @@ const BAD_RESULT_KEYWORDS = [
   "1 hour",
   "10 hour",
   "loop",
+  "playlist",
   "compilation",
   "full album",
   "medley",
@@ -203,6 +204,8 @@ const BAD_RESULT_KEYWORDS = [
   "extended",
   "cover",
   "live",
+  "concert",
+  "podcast",
   "instrumental",
   "remix",
   "8d",
@@ -261,7 +264,36 @@ function pickBestSearchCandidate<
   const expTitleKw = matchKeywords(expectedTitle);
   const expArtistKw = matchKeywords(expectedArtist);
 
-  const scored = items.map((item) => {
+  // Hard duration tolerance pre-filter: strict <= 12s, fallback <= 20s, never allow > 600s without ref
+  let pool = items;
+  if (expectedDuration > 30) {
+    const strict = items.filter((it) => {
+      const d = Number(it.duration || 0);
+      return d > 0 && Math.abs(d - expectedDuration) <= 12;
+    });
+    if (strict.length > 0) {
+      pool = strict;
+    } else {
+      const relaxed = items.filter((it) => {
+        const d = Number(it.duration || 0);
+        return d > 0 && Math.abs(d - expectedDuration) <= 20;
+      });
+      if (relaxed.length > 0) {
+        pool = relaxed;
+      } else {
+        // Never select wildly wrong durations (> 20s off)
+        return undefined;
+      }
+    }
+  } else {
+    pool = items.filter((it) => {
+      const d = Number(it.duration || 0);
+      return d === 0 || d <= 600;
+    });
+    if (pool.length === 0) return undefined;
+  }
+
+  const scored = pool.map((item) => {
     const rawTitle = String(item.title || "");
     const rawChannel = String(item.uploaderName || item.author || "");
     const title = rawTitle.toLowerCase();
@@ -506,7 +538,7 @@ export async function resolveAudioSource(
 
     const cleanTitle = track.title.replace(NOISE_RE, " ").trim() || track.title.trim();
     const cleanArtist = track.artist.replace(NOISE_RE, " ").trim() || track.artist.trim();
-    const query = `"${cleanTitle}" "${cleanArtist}" official audio`.trim();
+    const query = `"${cleanArtist} ${cleanTitle} official audio"`.trim();
 
     // Tier 1: Same-origin Vercel Serverless CORS proxy (/api/stream?v=...)
     const tryProxyUrl = async (videoId: string, directUrl?: string): Promise<string | null> => {
