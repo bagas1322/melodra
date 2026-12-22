@@ -387,55 +387,6 @@ export const NowPlayingPage: React.FC = () => {
             : "space-y-6 pt-[12vh] pb-[30vh] lg:pt-[18vh] lg:pb-[36vh]"
         }
       >
-        {/* Subtle per-track lyric sync offset control (-0.5s / +0.5s / Reset) */}
-        {lyrics.synced && !compact && (
-          <div className="flex items-center justify-start gap-1.5 pb-1 opacity-75 hover:opacity-100 transition-opacity">
-            <span
-              className="text-[10px] font-semibold uppercase tracking-wider mr-1"
-              style={{ color: scope === "desktop" ? "rgba(255,255,255,0.72)" : "var(--text-secondary)" }}
-            >
-              {isId ? "Sinkron" : "Sync"}
-            </span>
-            <button
-              type="button"
-              onClick={() => adjustLyricOffset(-0.5)}
-              className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border cursor-pointer"
-              style={{
-                borderColor: scope === "desktop" ? "rgba(255,255,255,0.28)" : "var(--border)",
-                color: scope === "desktop" ? "#FFFFFF" : "var(--text-primary)",
-              }}
-            >
-              -0.5s
-            </button>
-            <span
-              className="px-1.5 text-[10px] font-mono font-bold tabular-nums"
-              style={{ color: scope === "desktop" ? "#FFFFFF" : "var(--text-primary)" }}
-            >
-              {lyricOffset > 0 ? `+${lyricOffset.toFixed(1)}s` : `${lyricOffset.toFixed(1)}s`}
-            </span>
-            <button
-              type="button"
-              onClick={() => adjustLyricOffset(0.5)}
-              className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border cursor-pointer"
-              style={{
-                borderColor: scope === "desktop" ? "rgba(255,255,255,0.28)" : "var(--border)",
-                color: scope === "desktop" ? "#FFFFFF" : "var(--text-primary)",
-              }}
-            >
-              +0.5s
-            </button>
-            {lyricOffset !== 0 && (
-              <button
-                type="button"
-                onClick={() => adjustLyricOffset("reset")}
-                className="px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer underline"
-                style={{ color: scope === "desktop" ? "rgba(255,255,255,0.8)" : "var(--text-secondary)" }}
-              >
-                Reset
-              </button>
-            )}
-          </div>
-        )}
         {lyrics.lines.map((line, idx) => {
           const isActive = lyrics.synced && idx === activeLyricIndex;
           const distance = lyrics.synced ? Math.abs(idx - activeLyricIndex) : 0;
