@@ -659,7 +659,7 @@ input[type="range"].melodra-range::-moz-range-thumb {
 /* ============================================================================
    Style Concepts: Minimalis, Neo-Brutalism, Anime/Manga, Liquid Glass Cover
    ============================================================================ */
-/* Global True Style Concepts: Paper & Neo-Brutalism transform the ENTIRE web app */
+/* Global True Style Concepts: Minimalist, Liquid Glass, Paper, Neo-Brutalism, macOS Light, One UI / Pixel */
 [data-style-concept="brutalist"] body {
   background-color: #fffdf5 !important;
   --bg: #fffdf5;
@@ -682,20 +682,91 @@ input[type="range"].melodra-range::-moz-range-thumb {
   -webkit-backdrop-filter: none !important;
 }
 
+[data-style-concept="macos"] body {
+  --bg: #ececef;
+  --surface: rgba(255, 255, 255, 0.86);
+  --surface-raised: #e2e2e7;
+  --border: #d1d1d6;
+  --accent: #007aff;
+  --accent-ink: #ffffff;
+}
+
+[data-style-concept="oneui"] body {
+  --bg: #f2f4f8;
+  --surface: #ffffff;
+  --surface-raised: #e4e9f2;
+  --border: #dce2ec;
+  --accent: #3d63dd;
+  --accent-ink: #ffffff;
+}
+
+[data-style-concept="oneui"] .melodra-glass,
+[data-style-concept="oneui"] .liquid-glass-surface,
+[data-style-concept="oneui"] section > button,
+[data-style-concept="oneui"] article {
+  border-radius: 28px !important;
+}
+
 [data-style-concept="minimal"][data-theme="warm-paper"] body,
 [data-theme="warm-paper"] body {
   background-color: #f5f2eb;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
 }
 
-[data-style-concept="manga"] body {
-  background-image: radial-gradient(rgba(128, 128, 128, 0.16) 1.2px, transparent 1.2px);
-  background-size: 14px 14px;
+/* Prevent iOS Safari & Chrome Mobile auto-zoom when focusing inputs */
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 
-[data-style-concept="manga"] .melodra-glass {
-  border-width: 2px !important;
-  border-color: currentColor !important;
+/* GPU-friendly horizontal skeleton shimmer */
+@keyframes melodra-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(15, 23, 42, 0.06) 25%,
+    rgba(15, 23, 42, 0.12) 50%,
+    rgba(15, 23, 42, 0.06) 75%
+  );
+  background-size: 200% 100%;
+  animation: melodra-shimmer 1.4s ease-in-out infinite;
+  will-change: background-position;
+}
+
+[data-font="inter"] {
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+[data-font="syne"] {
+  --font-body: "DM Sans", sans-serif;
+  --font-display: "Syne", sans-serif;
+}
+
+[data-font="bebas"] {
+  --font-body: "DM Sans", sans-serif;
+  --font-display: "Bebas Neue", sans-serif;
+}
+
+[data-font="sora"] {
+  --font-body: "Sora", sans-serif;
+  --font-display: "Sora", sans-serif;
+}
+
+[data-font="jetbrains"] {
+  --font-body: "JetBrains Mono", monospace;
+  --font-display: "JetBrains Mono", monospace;
 }
 
 [data-style-concept="glass-cover"] .melodra-glass,

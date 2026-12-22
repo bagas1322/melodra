@@ -12,6 +12,7 @@ import { ProfileAvatarMenu } from "../components/layout/ProfileAvatarMenu";
 import { TrackRow } from "../components/common/TrackRow";
 import { CurtainReveal } from "../components/motion/CurtainReveal";
 import { TiltCard } from "../components/motion/TiltCard";
+import { CardRowSkeleton } from "../components/common/SkeletonShimmer";
 import { PlayIcon } from "../components/common/Icons";
 
 const TRENDING_COUNTRIES: { code: string; label: string; flag: string }[] = [
@@ -226,8 +227,47 @@ export const HomePage: React.FC = () => {
         </div>
       </header>
 
+      {/* Jelajah Negara — Quick Country Discovery Chips */}
+      <section className="space-y-2.5">
+        <h2 className="font-display text-base font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
+          {isId ? "Jelajah Negara" : "Explore by Country"}
+        </h2>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+          {[
+            { code: "id", label: "Indonesia" },
+            { code: "kr", label: "Korea Selatan" },
+            { code: "jp", label: "Jepang" },
+            { code: "us", label: "Barat / US" },
+            { code: "gb", label: "Inggris" },
+            { code: "nl", label: "Eropa" },
+          ].map((ct) => {
+            const active = trendingCountry === ct.code;
+            return (
+              <button
+                key={ct.code}
+                type="button"
+                onClick={() => void loadTrendingByCountry(ct.code)}
+                className="px-4 min-h-[36px] rounded-full border text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: active ? "var(--accent)" : "var(--surface)",
+                  borderColor: active ? "var(--accent)" : "var(--border)",
+                  color: active ? "var(--accent-ink)" : "var(--text-primary)",
+                }}
+              >
+                {ct.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Trending Sekarang — Elevated Swipeable Editorial Carousel */}
-      {charts.length > 0 && (
+      {chartsLoading ? (
+        <section className="space-y-3.5">
+          <div className="h-6 w-44 rounded-lg skeleton-shimmer" />
+          <CardRowSkeleton count={5} />
+        </section>
+      ) : charts.length > 0 && (
         <section className="space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2.5">

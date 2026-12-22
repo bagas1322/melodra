@@ -69,13 +69,14 @@ export const FONT_OPTIONS: {
   family: string;
   tag: string;
 }[] = [
-  { id: "sans", label: "Clean Sans", sample: "DM Sans", family: '"DM Sans", sans-serif', tag: "Modern" },
-  { id: "space", label: "Geometric Grotesk", sample: "Space Grotesk", family: '"Space Grotesk", sans-serif', tag: "Tech" },
-  { id: "condensed", label: "Tall Condensed", sample: "Barlow Condensed", family: '"Barlow Condensed", sans-serif', tag: "Poster" },
-  { id: "serif", label: "Editorial Serif", sample: "Newsreader", family: '"Newsreader", Georgia, serif', tag: "Classic" },
-  { id: "instrument", label: "Atelier Serif", sample: "Instrument Serif", family: '"Instrument Serif", Georgia, serif', tag: "Editorial" },
-  { id: "fraunces", label: "Soft Display", sample: "Fraunces", family: '"Fraunces", Georgia, serif', tag: "Warm" },
-  { id: "mono", label: "Studio Mono", sample: "IBM Plex Mono", family: '"IBM Plex Mono", monospace', tag: "Minimal" },
+  { id: "inter", label: "Inter", sample: "Inter Clean", family: '"Inter", sans-serif', tag: "Neutral" },
+  { id: "sans", label: "DM Sans", sample: "DM Sans", family: '"DM Sans", sans-serif', tag: "Modern" },
+  { id: "space", label: "Space Grotesk", sample: "Space Grotesk", family: '"Space Grotesk", sans-serif', tag: "Tech" },
+  { id: "syne", label: "Syne", sample: "Syne Display", family: '"Syne", sans-serif', tag: "Editorial" },
+  { id: "bebas", label: "Bebas Neue", sample: "BEBAS NEUE", family: '"Bebas Neue", sans-serif', tag: "Poster" },
+  { id: "sora", label: "Sora", sample: "Sora Geometric", family: '"Sora", sans-serif', tag: "Clean" },
+  { id: "instrument", label: "Instrument Serif", sample: "Instrument Serif", family: '"Instrument Serif", Georgia, serif', tag: "Classic" },
+  { id: "jetbrains", label: "JetBrains Mono", sample: "JetBrains Mono", family: '"JetBrains Mono", monospace', tag: "Mono" },
 ];
 
 export const BANNER_COLOR_OPTIONS = [

@@ -76,10 +76,10 @@ export const AboutSettingsPage: React.FC = () => {
               v1.0.0
             </span>
           </div>
-          <p className="text-xs max-w-xs" style={{ color: "var(--text-secondary)" }}>
+          <p className="text-xs leading-relaxed max-w-md" style={{ color: "var(--text-secondary)" }}>
             {isId
-              ? "Pemutar musik minimalis bebas iklan dengan streaming lagu penuh dan lirik sinkron."
-              : "Minimalist ad-free music player with full-track streaming and synced lyrics."}
+              ? "Melodra adalah web app pemutar musik modern lintas perangkat yang menghadirkan streaming lagu penuh, lirik tersinkronisasi bergaya editorial, Listen Together untuk mendengarkan bareng secara real-time, Audio Lab (Reverb konser & Bass Boost), beragam tema editorial seperti Paper, Liquid Glass, macOS Light, dan Neo-Brutalism, serta fitur berbagi lirik dan kartu musik kreatif."
+              : "Melodra is a modern cross-device web music player featuring full-track streaming, editorial synced lyrics, real-time Listen Together rooms, Audio Lab (concert reverb & bass boost), global editorial themes including Paper, Liquid Glass, macOS Light, and Neo-Brutalism, plus creative lyric and card sharing."}
           </p>
         </div>
       </section>

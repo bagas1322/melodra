@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpLeft, Check, MoreHorizontal, Plus, Search, X } from "lucide-react";
+import { ArrowUpLeft, Camera, Check, Mic, MoreHorizontal, Plus, Search, X } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { GENRES } from "../data/constants";
 import { fetchGenreTracks, searchCatalogGrouped } from "../services/api";
 import { useMelodra } from "../store/useMelodraStore";
 import { AlbumResult, ArtistResult, PlaylistResult, Track } from "../types/music";
-import { EmptyState, ErrorState, LoadingState } from "../components/common/StateViews";
+import { EmptyState, ErrorState } from "../components/common/StateViews";
+import { TrackListSkeleton } from "../components/common/SkeletonShimmer";
 import { TrackMenu } from "../components/player/TrackMenu";
 
 export const SearchPage: React.FC = () => {
@@ -39,7 +40,96 @@ export const SearchPage: React.FC = () => {
   const [menuTrackId, setMenuTrackId] = useState<string | null>(null);
   const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [limit, setLimit] = useState(30);
+  const [listening, setListening] = useState(false);
+  const qrInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const handleVoiceSearch = () => {
+    const win = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+    };
+    const SR = win.SpeechRecognition || win.webkitSpeechRecognition;
+    if (!SR) {
+      alert(isId ? "Browser ini belum mendukung pencarian suara." : "Voice search not supported.");
+      return;
+    }
+    try {
+      const recog = new SR();
+      recog.lang = isId ? "id-ID" : "en-US";
+      recog.interimResults = false;
+      setListening(true);
+      recog.onresult = (e) => {
+        const transcript = e.results?.[0]?.[0]?.transcript || "";
+        if (transcript.trim()) {
+          applySearch(transcript.trim());
+          addSearchHistory(transcript.trim());
+        }
+      };
+      recog.onerror = () => setListening(false);
+      recog.onend = () => setListening(false);
+      recog.start();
+    } catch {
+      setListening(false);
+    }
+  };
+
+  const handleQrFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const win = window as unknown as {
+        BarcodeDetector?: new (opts?: { formats?: string[] }) => {
+          detect: (img: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+        };
+      };
+      if (win.BarcodeDetector) {
+        const bitmap = await createImageBitmap(file);
+        const detector = new win.BarcodeDetector({ formats: ["qr_code"] });
+        const codes = await detector.detect(bitmap);
+        const raw = codes?.[0]?.rawValue?.trim() || "";
+        if (raw) {
+          if (raw.startsWith("http") && raw.includes("/")) {
+            try {
+              const url = new URL(raw);
+              const q = url.searchParams.get("q");
+              if (q) {
+                applySearch(q);
+                return;
+              }
+            } catch {
+              // fall through to raw query
+            }
+          }
+          applySearch(raw);
+          return;
+        }
+      }
+      alert(
+        isId
+          ? "QR tidak terbaca. Pastikan gambar QR jelas atau gunakan browser dengan BarcodeDetector."
+          : "Could not read QR code from this image."
+      );
+    } catch {
+      // ignore cancel
+    } finally {
+      e.target.value = "";
+    }
+  };
 
   // Sync input when navigated here with ?q= or ?genre= from another screen.
   useEffect(() => {
@@ -165,14 +255,55 @@ export const SearchPage: React.FC = () => {
               isId ? "Apa yang ingin kamu putar?" : "What do you want to play?"
             }
             aria-label={isId ? "Cari lagu" : "Search music"}
-            className="w-full min-h-[46px] pl-10 pr-10 rounded-xl border text-sm focus:border-[var(--accent)] focus:outline-none"
+            className="w-full min-h-[46px] pl-10 pr-28 rounded-xl border text-base focus:border-[var(--accent)] focus:outline-none"
             style={{
               backgroundColor: "var(--surface)",
               borderColor: "var(--border)",
               color: "var(--text-primary)",
             }}
           />
-          {query && (
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+            {query && (
+              <button
+                type="button"
+                onClick={() => applySearch("")}
+                aria-label="Hapus pencarian"
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <X size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleVoiceSearch}
+              aria-label={isId ? "Pencarian suara" : "Voice search"}
+              className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                listening ? "bg-red-500 text-white animate-pulse" : ""
+              }`}
+              style={!listening ? { color: "var(--text-secondary)" } : undefined}
+            >
+              <Mic size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => qrInputRef.current?.click()}
+              aria-label={isId ? "Pindai QR musik" : "Scan music QR"}
+              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <Camera size={16} />
+            </button>
+            <input
+              ref={qrInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => void handleQrFile(e)}
+              className="hidden"
+            />
+          </div>
+          {false && (
             <button
               type="button"
               onClick={() => applySearch("")}
@@ -229,7 +360,7 @@ export const SearchPage: React.FC = () => {
 
           {/* 2. Mixed relevant results list */}
           {loading ? (
-            <LoadingState label={isId ? "Mencari katalog..." : "Searching catalog..."} />
+            <TrackListSkeleton count={7} />
           ) : error ? (
             <ErrorState message={error} onRetry={() => (activeGenreSlug ? applyGenre(activeGenreSlug) : applySearch(query))} />
           ) : tracks.length === 0 && artists.length === 0 && albums.length === 0 && playlists.length === 0 ? (

@@ -14,33 +14,43 @@ export const AppearanceSettingsPage: React.FC = () => {
       title={isId ? "Tampilan" : "Appearance"}
       subtitle={isId ? "Pilih Solid Matte klasik atau Liquid Glass 27." : "Choose Solid Matte or Liquid Glass 27."}
     >
-      {/* Konsep Tema Gaya (Style Concept) */}
+      {/* Konsep Tema Gaya (OS & Editorial Themes — Tanpa Manga / Solid Theme) */}
       <section className="space-y-3">
         <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Konsep Tema Gaya" : "Style Concept"}
+          {isId ? "Tema Gaya Antarmuka" : "Interface Theme"}
         </h2>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {(
             [
               {
                 id: "minimal",
-                label: isId ? "Minimalis / Modern" : "Minimal / Modern",
-                desc: isId ? "Bersih, lega, tajam." : "Clean, airy, crisp.",
+                label: "Minimalist",
+                desc: isId ? "Bersih, lega, modern." : "Clean, airy, crisp.",
+              },
+              {
+                id: "glass-cover",
+                label: "Liquid Glass",
+                desc: isId ? "Kaca lembut iOS-style." : "Soft iOS-style glass.",
+              },
+              {
+                id: "paper",
+                label: "Paper",
+                desc: isId ? "Kertas hangat editorial." : "Warm editorial paper.",
               },
               {
                 id: "brutalist",
                 label: "Neo-Brutalism",
-                desc: isId ? "Border tebal & shadow tegas." : "Thick borders & hard shadow.",
+                desc: isId ? "Border hitam & shadow tegas." : "Thick borders & hard shadow.",
               },
               {
-                id: "manga",
-                label: "Anime / Manga",
-                desc: isId ? "Halftone dots & nuansa komik." : "Halftone dots & ink frame.",
+                id: "macos",
+                label: "macOS Light",
+                desc: isId ? "Abu sejuk & toolbar rapi." : "Cool gray & crisp toolbar.",
               },
               {
-                id: "glass-cover",
-                label: "Liquid Glass Cover",
-                desc: isId ? "Blur warna cover lagu aktif." : "Apple Music cover blur.",
+                id: "oneui",
+                label: "One UI / Pixel",
+                desc: isId ? "Sudut bulat ekstra lembut." : "Extra rounded Android vibe.",
               },
             ] as { id: StyleConcept; label: string; desc: string }[]
           ).map((sc) => {
@@ -52,7 +62,9 @@ export const AppearanceSettingsPage: React.FC = () => {
                 onClick={() => {
                   updateSettings({
                     styleConcept: sc.id,
-                    ...(sc.id === "glass-cover" ? { materialStyle: "liquid" } : {}),
+                    materialStyle: sc.id === "glass-cover" ? "liquid" : "solid",
+                    ...(sc.id === "paper" ? { theme: "warm-paper" } : {}),
+                    ...(sc.id === "macos" || sc.id === "oneui" ? { theme: "pure-mist" } : {}),
                   });
                 }}
                 className="p-3.5 rounded-2xl border text-left cursor-pointer transition-colors"
@@ -66,53 +78,6 @@ export const AppearanceSettingsPage: React.FC = () => {
                 </p>
                 <p className="text-[10px] mt-0.5 leading-snug" style={{ color: "var(--text-secondary)" }}>
                   {sc.desc}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Dual-mode Material Style: Solid Matte vs Liquid Glass 27 */}
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
-          {isId ? "Gaya Tema Utama" : "Primary Theme Style"}
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {(
-            [
-              {
-                id: "solid",
-                title: "Solid Matte",
-                desc: isId ? "Klasik Melodra, solid bersih tanpa blur." : "Classic flat solid surfaces.",
-              },
-              {
-                id: "liquid",
-                title: "Liquid Glass 27",
-                desc: isId ? "Kaca cair transparan dengan blur & highlight." : "Translucent glass with blur & specular edge.",
-              },
-            ] as { id: MaterialStyle; title: string; desc: string }[]
-          ).map((m) => {
-            const active = settings.materialStyle === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => updateSettings({ materialStyle: m.id })}
-                className="p-4 rounded-2xl border text-left cursor-pointer transition-colors melodra-glass"
-                style={{
-                  borderColor: active ? "var(--accent)" : "var(--border)",
-                  backgroundColor: active ? "var(--surface-raised)" : "var(--surface)",
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
-                    {m.title}
-                  </span>
-                  {active && <CheckIcon size={16} />}
-                </div>
-                <p className="text-xs mt-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                  {m.desc}
                 </p>
               </button>
             );

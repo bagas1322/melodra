@@ -305,9 +305,10 @@ export const NowPlayingPage: React.FC = () => {
             lyrics.synced && idx + 1 < lyrics.lines.length
               ? lyrics.lines[idx + 1].time
               : duration > 0
-                ? duration
-                : line.time + 4;
-          const lineDur = Math.max(1.0, Math.min(14, nextLineTime - line.time));
+                ? Math.min(duration, line.time + 5.5)
+                : line.time + 4.8;
+          // Slightly slower, natural vocal-paced duration so wipe fill never races ahead of singing
+          const lineDur = Math.max(1.8, Math.min(18, (nextLineTime - line.time) * 1.15));
           const elapsedInLine = Math.max(0, Math.min(lineDur, currentTime - line.time));
           const isInstrumentalGap =
             lyrics.synced &&
@@ -574,10 +575,10 @@ export const NowPlayingPage: React.FC = () => {
       {/* Desktop / Window Full-Screen Immersive Layout (>= 1024px, sidebar hidden) */}
       <motion.div
         key="now-playing-desktop"
-        initial={{ opacity: 0, y: 18, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 20, scale: 0.985 }}
-        transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.97 }}
+        transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
         style={{ willChange: "transform, opacity" }}
         className="hidden lg:flex relative overflow-hidden flex-col min-h-dvh px-8 xl:px-14 py-6 w-full"
       >
@@ -598,9 +599,9 @@ export const NowPlayingPage: React.FC = () => {
               type="button"
               onClick={() => navigate(-1)}
               aria-label="Kembali"
-              className="liquid-glass-pill-dark liquid-glass-interactive w-10 h-10 rounded-full flex items-center justify-center cursor-pointer text-white"
+              className="w-10 h-10 rounded-full bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center cursor-pointer text-white hover:bg-white/22 transition-colors"
             >
-              <span className="relative z-10"><ChevronDownIcon size={18} /></span>
+              <ChevronDownIcon size={18} />
             </button>
             <span className="text-xs font-semibold uppercase tracking-widest text-white/80">
               {isId ? "Sedang Diputar" : "Now Playing"}
@@ -608,8 +609,8 @@ export const NowPlayingPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Desktop-only layout switcher (true translucent optical glass over cover backdrop) */}
-            <div className="liquid-glass-pill-dark inline-flex p-1 rounded-full">
+            {/* Desktop-only layout switcher (calm, thin translucent glass matching active cover) */}
+            <div className="inline-flex p-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20">
               {desktopLayoutOptions.map(({ id, label, Icon }) => {
                 const active = desktopLayout === id;
                 return (
@@ -623,8 +624,8 @@ export const NowPlayingPage: React.FC = () => {
                     {active && (
                       <motion.span
                         layoutId="desktop-layout-switcher"
-                        transition={{ type: "spring", stiffness: 360, damping: 28, mass: 0.8 }}
-                        className="absolute inset-0 rounded-full bg-white/90 shadow-[inset_0_1px_1px_rgba(255,255,255,1),0_4px_12px_rgba(0,0,0,0.2)]"
+                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                        className="absolute inset-0 rounded-full bg-white/90"
                       />
                     )}
                     <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -639,18 +640,18 @@ export const NowPlayingPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate("/share-lyrics")}
-              className="liquid-glass-pill-dark liquid-glass-interactive px-3.5 min-h-[38px] rounded-full text-xs font-semibold cursor-pointer text-white"
+              className="px-3.5 min-h-[38px] rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-semibold cursor-pointer text-white hover:bg-white/22 transition-colors"
             >
-              <span className="relative z-10">{isId ? "Bagikan Lirik" : "Share Lyrics"}</span>
+              {isId ? "Bagikan Lirik" : "Share Lyrics"}
             </button>
 
             <button
               type="button"
               onClick={() => setQueueOpen(true)}
-              className="liquid-glass-pill-dark liquid-glass-interactive w-10 h-10 rounded-full flex items-center justify-center cursor-pointer text-white"
+              className="w-10 h-10 rounded-full bg-white/15 backdrop-blur-md border border-white/20 flex items-center justify-center cursor-pointer text-white hover:bg-white/22 transition-colors"
               aria-label={isId ? "Buka antrean" : "Open queue"}
             >
-              <span className="relative z-10"><QueueIcon size={17} /></span>
+              <QueueIcon size={17} />
             </button>
           </div>
         </header>

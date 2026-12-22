@@ -81,7 +81,13 @@ export type ThemeMode =
   | "matcha-paper"
   | "blush-stone";
 export type MaterialStyle = "solid" | "liquid";
-export type StyleConcept = "minimal" | "brutalist" | "manga" | "glass-cover";
+export type StyleConcept =
+  | "minimal"
+  | "glass-cover"
+  | "paper"
+  | "brutalist"
+  | "macos"
+  | "oneui";
 export type AccentId =
   | "vermilion"
   | "terracotta"
@@ -95,12 +101,17 @@ export type AccentId =
   | "mono";
 export type FontChoice =
   | "sans"
+  | "inter"
   | "space"
+  | "syne"
+  | "bebas"
+  | "sora"
   | "condensed"
   | "serif"
   | "instrument"
   | "fraunces"
-  | "mono";
+  | "mono"
+  | "jetbrains";
 export type TextScale = "sm" | "md" | "lg";
 export type AppLanguage = "id" | "en" | "ja" | "ko" | "es" | "fr" | "de" | "pt" | "ar" | "zh";
 export type StreamQuality = "atmos" | "hi_res" | "cd" | "standard" | "youtube" | "data_saver";
