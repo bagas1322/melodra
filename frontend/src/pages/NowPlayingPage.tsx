@@ -506,11 +506,8 @@ export const NowPlayingPage: React.FC = () => {
                   isActive
                     ? ({
                         fontFamily: "'DM Sans', system-ui, sans-serif",
+                        color: fillActiveColor,
                         ["--lyric-active" as string]: fillActiveColor,
-                        ["--lyric-inactive" as string]: fillDimColor,
-                        ["--line-progress" as string]: String(
-                          Math.max(0, Math.min(1, elapsedInLine / Math.max(0.25, lineDur)))
-                        ),
                         opacity: 1,
                         filter: isLightSurface ? "none" : undefined,
                       } as React.CSSProperties)
@@ -521,7 +518,7 @@ export const NowPlayingPage: React.FC = () => {
                         filter: blurPx > 0 ? `blur(${blurPx}px)` : "blur(0px)",
                         transform: `translate3d(0,0,0) scale(${scaleVal})`,
                         transition:
-                          "opacity 190ms cubic-bezier(0.2, 0, 0, 1), filter 200ms cubic-bezier(0.2, 0, 0, 1), transform 200ms cubic-bezier(0.2, 0, 0, 1)",
+                          "opacity 150ms cubic-bezier(0.2, 0, 0, 1), filter 160ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1)",
                       }
                 }
               >

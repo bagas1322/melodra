@@ -866,24 +866,16 @@ input[type="range"].melodra-range::-moz-range-thumb {
 /* ============================================================================
    60fps Butter-Smooth Soft-Edge Karaoke Lyric Fill (GPU-accelerated)
    ============================================================================ */
-/* Locked 100% to live audio.currentTime via rAF --line-progress (zero CSS keyframe drift!) */
+/* Crisp, zero-lag active lyric highlight (no slow horizontal crawl) */
 .lyric-fill-active {
-  color: transparent !important;
-  background-image: linear-gradient(
-    90deg,
-    var(--lyric-active, #ffffff) 0%,
-    var(--lyric-active, #ffffff) calc(var(--line-progress, 0) * 100%),
-    var(--lyric-inactive, rgba(255, 255, 255, 0.34)) calc(var(--line-progress, 0) * 100% + 14%),
-    var(--lyric-inactive, rgba(255, 255, 255, 0.34)) 100%
-  );
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  transform: translate3d(0, -1px, 0) scale(1.03);
-  filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.2));
-  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
-  will-change: transform;
+  color: var(--lyric-active, #ffffff) !important;
+  background-image: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  opacity: 1 !important;
+  transform: translate3d(0, 0, 0) scale(1.025);
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), opacity 140ms ease;
+  will-change: transform, opacity;
 }
 
 .lyric-line-item:hover {
